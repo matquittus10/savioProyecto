@@ -67,7 +67,7 @@
             type="search"
             autocomplete="off"
             placeholder="Escribe un nombre, RUDE o curso"
-            @input="buscarDirectorio"
+            @input="programarBusquedaDirectorio"
           />
         </div>
         <div class="campo regencia-hora-campo">
@@ -77,15 +77,22 @@
         </div>
       </div>
 
-      <DashboardAsyncState
-        v-if="directorioEstado !== 'ready'"
-        :state="directorioEstado"
-        loading-message="Buscando estudiantes…"
-        error-message="No se pudo consultar el directorio. La lista no se ha actualizado."
-        empty-message="No se encontraron estudiantes con esos datos."
-        @retry="buscarDirectorio"
-      />
-      <ul v-else class="regencia-resultados" aria-label="Estudiantes encontrados">
+      <div class="regencia-resultados-zona" :aria-busy="busquedaCargando">
+        <p v-if="busquedaCargando" class="regencia-busqueda-cargando" role="status">
+          Buscando estudiantes…
+        </p>
+        <div v-if="busquedaError" class="regencia-busqueda-error" role="alert">
+          <p>{{ busquedaError }}</p>
+          <button type="button" class="regencia-boton-secundario" @click="reintentarBusquedaDirectorio">
+            Reintentar búsqueda
+          </button>
+        </div>
+        <DashboardAsyncState
+          v-if="!busquedaCargando && !busquedaError && directorio.length === 0"
+          state="empty"
+          empty-message="No se encontraron estudiantes con esos datos."
+        />
+        <ul v-if="directorio.length" class="regencia-resultados" aria-label="Estudiantes encontrados">
         <li v-for="est in directorio" :key="est.estudianteId" class="regencia-estudiante-fila">
           <div class="regencia-estudiante-identidad">
             <strong>{{ est.nombreCompleto }}</strong>
@@ -95,7 +102,7 @@
             <button
               type="button"
               class="regencia-accion regencia-accion-presente"
-              :disabled="Boolean(accionEnCurso)"
+              :disabled="Boolean(accionEnCurso) || busquedaCargando"
               :aria-label="`Registrar presente a ${est.nombreCompleto}`"
               @click="marcar(est, 'presente')"
             >
@@ -104,7 +111,7 @@
             <button
               type="button"
               class="regencia-accion regencia-accion-atraso"
-              :disabled="Boolean(accionEnCurso) || !horaRegistro"
+              :disabled="Boolean(accionEnCurso) || busquedaCargando || !horaRegistro"
               :aria-label="`Registrar atraso a ${est.nombreCompleto} a las ${horaRegistro}`"
               @click="marcar(est, 'atraso')"
             >
@@ -113,7 +120,7 @@
             <button
               type="button"
               class="regencia-accion regencia-accion-falta"
-              :disabled="Boolean(accionEnCurso)"
+              :disabled="Boolean(accionEnCurso) || busquedaCargando"
               :aria-label="`Registrar falta a ${est.nombreCompleto}`"
               @click="marcar(est, 'falta')"
             >
@@ -121,7 +128,8 @@
             </button>
           </div>
         </li>
-      </ul>
+        </ul>
+      </div>
     </section>
 
     <section v-else-if="seccionActual === 'directorio'" class="regencia-modulo" aria-labelledby="directorio-titulo">
@@ -141,19 +149,26 @@
           type="search"
           autocomplete="off"
           placeholder="Escribe para consultar el directorio"
-          @input="buscarDirectorio"
+          @input="programarBusquedaDirectorio"
         />
       </div>
 
-      <DashboardAsyncState
-        v-if="directorioEstado !== 'ready'"
-        :state="directorioEstado"
-        loading-message="Consultando el directorio…"
-        error-message="No se pudo consultar el directorio. Vuelve a intentarlo."
-        empty-message="No se encontraron estudiantes con esos datos."
-        @retry="buscarDirectorio"
-      />
-      <ul v-else class="regencia-directorio-lista" aria-label="Resultados del directorio">
+      <div class="regencia-resultados-zona" :aria-busy="busquedaCargando">
+        <p v-if="busquedaCargando" class="regencia-busqueda-cargando" role="status">
+          Actualizando resultados…
+        </p>
+        <div v-if="busquedaError" class="regencia-busqueda-error" role="alert">
+          <p>{{ busquedaError }}</p>
+          <button type="button" class="regencia-boton-secundario" @click="reintentarBusquedaDirectorio">
+            Reintentar búsqueda
+          </button>
+        </div>
+        <DashboardAsyncState
+          v-if="!busquedaCargando && !busquedaError && directorio.length === 0"
+          state="empty"
+          empty-message="No se encontraron estudiantes con esos datos."
+        />
+        <ul v-if="directorio.length" class="regencia-directorio-lista" aria-label="Resultados del directorio">
         <li v-for="est in directorio" :key="est.estudianteId" class="regencia-directorio-persona">
           <header>
             <h3>{{ est.nombreCompleto }}</h3>
@@ -195,7 +210,8 @@
             </ul>
           </div>
         </li>
-      </ul>
+        </ul>
+      </div>
     </section>
 
     <section v-else-if="seccionActual === 'licencias'" class="regencia-modulo" aria-labelledby="licencias-titulo">
@@ -227,12 +243,45 @@
               type="search"
               autocomplete="off"
               placeholder="Nombre, RUDE o curso"
-              @input="buscarDirectorio"
+              @input="programarBusquedaDirectorio"
             />
-            <small>Las coincidencias se agregan al selector del formulario.</small>
-            <p v-if="directorioEstado === 'error'" class="regencia-error-busqueda" role="alert">
-              No se pudo actualizar la búsqueda de estudiantes.
+            <small>Busca por nombre, RUDE o curso y selecciona una coincidencia.</small>
+          </div>
+          <div class="regencia-licencia-resultados" :aria-busy="busquedaCargando">
+            <p v-if="busquedaCargando" class="regencia-busqueda-cargando" role="status">Buscando estudiantes…</p>
+            <div v-if="busquedaError" class="regencia-busqueda-error" role="alert">
+              <p>{{ busquedaError }}</p>
+              <button type="button" class="regencia-boton-secundario" @click="reintentarBusquedaDirectorio">
+                Reintentar búsqueda
+              </button>
+            </div>
+            <p v-else-if="!termino.trim() && !busquedaCargando" class="regencia-ayuda-resultados">
+              Escribe para consultar coincidencias.
             </p>
+            <DashboardAsyncState
+              v-else-if="!busquedaCargando && directorio.length === 0"
+              state="empty"
+              empty-message="No se encontraron estudiantes. Prueba con otro nombre, RUDE o curso."
+            />
+            <ul v-else-if="directorio.length" class="regencia-licencia-resultados-lista" aria-label="Coincidencias de estudiantes">
+              <li v-for="est in directorio" :key="est.estudianteId">
+                <button
+                  type="button"
+                  class="regencia-licencia-resultado"
+                  :class="{ 'resultado-seleccionado': nuevaLicencia.estudianteId === est.estudianteId }"
+                  :aria-pressed="nuevaLicencia.estudianteId === est.estudianteId"
+                  @click="seleccionarEstudianteLicencia(est)"
+                >
+                  <span><strong>{{ est.nombreCompleto }}</strong><small>{{ est.cursoNombre }} · RUDE {{ est.rude }}</small></span>
+                  <span v-if="nuevaLicencia.estudianteId === est.estudianteId" class="regencia-seleccion-label">Seleccionado</span>
+                  <span v-else class="regencia-seleccion-label">Seleccionar</span>
+                </button>
+              </li>
+            </ul>
+          </div>
+          <div v-if="estudianteLicenciaSeleccionado" class="regencia-estudiante-seleccionado" role="status">
+            <strong>Estudiante seleccionado</strong>
+            <span>{{ estudianteLicenciaSeleccionado.nombreCompleto }} · {{ estudianteLicenciaSeleccionado.cursoNombre }}</span>
           </div>
           <div class="campo">
             <label for="lic-est">Estudiante</label>
@@ -258,7 +307,7 @@
             <textarea id="lic-obs" v-model="nuevaLicencia.observacion" rows="3" maxlength="300" required />
             <small>Registra solo la información necesaria para justificar la ausencia.</small>
           </div>
-          <button type="submit" class="regencia-accion-principal" :disabled="guardandoLicencia || !directorio.length">
+          <button type="submit" class="regencia-accion-principal" :disabled="guardandoLicencia || !estudianteLicenciaSeleccionado">
             {{ guardandoLicencia ? 'Guardando licencia…' : 'Guardar licencia' }}
           </button>
         </form>
@@ -312,12 +361,12 @@
       </div>
 
       <DashboardAsyncState
-        v-if="directorioEstado !== 'ready'"
+        v-if="directorioEstado === 'loading' || directorioEstado === 'error' || directorioEstado === 'empty'"
         :state="directorioEstado"
         loading-message="Cargando estudiantes autorizados…"
         error-message="No se pudo cargar la lista de estudiantes. Vuelve a intentarlo."
         empty-message="No hay estudiantes disponibles para consultar."
-        @retry="buscarDirectorio"
+        @retry="reintentarBusquedaDirectorio"
       />
       <div v-else class="regencia-disciplina-grid">
         <div class="regencia-formulario">
@@ -410,6 +459,9 @@ const termino = ref('');
 const directorio = ref([]);
 const estudiantesDisponibles = ref([]);
 const directorioEstado = ref('loading');
+const directorioCargado = ref(false);
+const busquedaCargando = ref(false);
+const busquedaError = ref('');
 const horaRegistro = ref(horaLocalActual());
 const accionEnCurso = ref(null);
 
@@ -417,9 +469,14 @@ const ultimoRegistroId = ref(null);
 const ultimoMensaje = ref('');
 const segundosRestantes = ref(0);
 let temporizadorUndo = null;
+let temporizadorBusquedaDirectorio = null;
+let secuenciaBusquedaDirectorio = 0;
+const DEMORA_BUSQUEDA_MS = 300;
 
 const hoyIso = fechaLocalIso();
 const nuevaLicencia = ref({ estudianteId: null, fechaInicio: hoyIso, fechaFin: hoyIso, observacion: '' });
+const estudianteLicenciaSeleccionado = computed(() => estudiantesDisponibles.value
+  .find((estudiante) => estudiante.estudianteId === nuevaLicencia.value.estudianteId) || null);
 const licencias = ref([]);
 const licenciasEstado = ref('loading');
 const guardandoLicencia = ref(false);
@@ -470,27 +527,55 @@ async function cargarResumen() {
   }
 }
 
-async function buscarDirectorio() {
-  directorioEstado.value = 'loading';
+function programarBusquedaDirectorio() {
+  secuenciaBusquedaDirectorio += 1;
+  const secuencia = secuenciaBusquedaDirectorio;
+  if (temporizadorBusquedaDirectorio) clearTimeout(temporizadorBusquedaDirectorio);
+  busquedaError.value = '';
+  if (directorioCargado.value) directorioEstado.value = 'ready';
+  if (nuevaLicencia.value.estudianteId) nuevaLicencia.value.estudianteId = null;
+  busquedaCargando.value = true;
+  temporizadorBusquedaDirectorio = setTimeout(() => {
+    temporizadorBusquedaDirectorio = null;
+    buscarDirectorio(termino.value.trim(), secuencia);
+  }, DEMORA_BUSQUEDA_MS);
+}
+
+async function buscarDirectorio(consulta = termino.value.trim(), secuencia = ++secuenciaBusquedaDirectorio) {
+  if (secuencia !== secuenciaBusquedaDirectorio) return;
+  busquedaCargando.value = true;
+  busquedaError.value = '';
+  if (!directorioCargado.value) directorioEstado.value = 'loading';
   try {
-    const { data } = await api.get('/regencia/directorio', { params: { q: termino.value } });
-    directorio.value = data.resultados;
+    const { data } = await api.get('/regencia/directorio', { params: { q: consulta } });
+    if (secuencia !== secuenciaBusquedaDirectorio) return;
+    directorio.value = data.resultados || [];
     const estudiantesActualizados = new Map(estudiantesDisponibles.value.map((est) => [est.estudianteId, est]));
     for (const estudiante of directorio.value) estudiantesActualizados.set(estudiante.estudianteId, estudiante);
     estudiantesDisponibles.value = [...estudiantesActualizados.values()];
-    if (!nuevaLicencia.value.estudianteId && estudiantesDisponibles.value.length > 0) {
-      nuevaLicencia.value.estudianteId = estudiantesDisponibles.value[0].estudianteId;
-    }
     if (!disciplinaEstId.value && estudiantesDisponibles.value.length > 0) {
       disciplinaEstId.value = estudiantesDisponibles.value[0].estudianteId;
     }
+    directorioCargado.value = true;
     directorioEstado.value = directorio.value.length > 0 ? 'ready' : 'empty';
-    if (seccionActual.value === 'disciplina' && disciplinaEstId.value) {
-      await cargarDisciplina();
-    }
-  } catch (_error) {
+  } catch (error) {
+    if (secuencia !== secuenciaBusquedaDirectorio) return;
+    directorio.value = [];
+    busquedaError.value = mensajeError(error, 'No se pudo consultar el directorio. Inténtalo nuevamente.');
     directorioEstado.value = 'error';
+  } finally {
+    if (secuencia === secuenciaBusquedaDirectorio) busquedaCargando.value = false;
   }
+}
+
+function reintentarBusquedaDirectorio() {
+  if (temporizadorBusquedaDirectorio) clearTimeout(temporizadorBusquedaDirectorio);
+  temporizadorBusquedaDirectorio = null;
+  buscarDirectorio(termino.value.trim());
+}
+
+function seleccionarEstudianteLicencia(estudiante) {
+  nuevaLicencia.value.estudianteId = estudiante.estudianteId;
 }
 
 function iniciarVentanaDeshacer(id, mensaje) {
@@ -556,12 +641,21 @@ async function cargarLicencias() {
 }
 
 async function crearLicencia() {
-  if (guardandoLicencia.value) return;
+  if (guardandoLicencia.value || !estudianteLicenciaSeleccionado.value) {
+    if (!estudianteLicenciaSeleccionado.value) {
+      ui.mostrarAviso('Busca y selecciona un estudiante válido antes de guardar la licencia.', 'error');
+    }
+    return;
+  }
   guardandoLicencia.value = true;
   try {
-    const { data } = await api.post('/regencia/licencias', nuevaLicencia.value);
+    const { data } = await api.post('/regencia/licencias', {
+      ...nuevaLicencia.value,
+      estudianteId: estudianteLicenciaSeleccionado.value.estudianteId
+    });
     nuevaLicencia.value = {
       ...nuevaLicencia.value,
+      estudianteId: null,
       fechaInicio: hoyIso,
       fechaFin: hoyIso,
       observacion: ''
@@ -622,6 +716,8 @@ onMounted(async () => {
 
 onUnmounted(() => {
   if (temporizadorUndo) clearInterval(temporizadorUndo);
+  if (temporizadorBusquedaDirectorio) clearTimeout(temporizadorBusquedaDirectorio);
+  secuenciaBusquedaDirectorio += 1;
 });
 </script>
 
@@ -719,6 +815,81 @@ onUnmounted(() => {
   margin: 0.3rem 0 0;
   color: #7f1d1d;
   font-size: 0.9rem;
+}
+
+.regencia-resultados-zona,
+.regencia-licencia-resultados {
+  min-height: 3rem;
+}
+
+.regencia-busqueda-cargando,
+.regencia-ayuda-resultados {
+  margin: 0.5rem 0;
+  color: var(--regencia-secundario);
+}
+
+.regencia-busqueda-error {
+  margin: 0.5rem 0;
+  color: #7f1d1d;
+}
+
+.regencia-busqueda-error p {
+  margin: 0 0 0.5rem;
+}
+
+.regencia-licencia-resultados-lista {
+  max-height: 15rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+  overflow: auto;
+  list-style: none;
+}
+
+.regencia-licencia-resultado {
+  width: 100%;
+  padding: 0.65rem 0.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  color: var(--regencia-texto);
+  text-align: left;
+  background: #fff;
+  border: 1px solid var(--regencia-borde);
+  border-radius: 9px;
+}
+
+.regencia-licencia-resultado > span:first-child {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.regencia-licencia-resultado small,
+.regencia-seleccion-label {
+  color: var(--regencia-secundario);
+  font-size: 0.85rem;
+}
+
+.regencia-licencia-resultado.resultado-seleccionado {
+  background: #edf7ef;
+  border-color: var(--ids-verde);
+}
+
+.regencia-estudiante-seleccionado {
+  margin: 0.75rem 0;
+  padding: 0.65rem 0.75rem;
+  display: grid;
+  gap: 0.15rem;
+  color: #14532d;
+  background: #edf7ef;
+  border: 1px solid #b9d8c0;
+  border-radius: 9px;
+}
+
+.regencia-estudiante-seleccionado span {
+  overflow-wrap: anywhere;
 }
 
 .regencia-resultados,
