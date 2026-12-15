@@ -47,4 +47,13 @@ describe('LoginView — Acceso inclusivo sin correo ni jerga OTP (RF-10, IT-01)'
 
     expect(pushMock).toHaveBeenCalledWith('/apoderado');
   });
+
+  it('incluye un enlace visible de «Volver al inicio» que navega a la portada pública', async () => {
+    const wrapper = mount(LoginView);
+    const enlace = wrapper.get('.login-back-link');
+    expect(enlace.text()).toContain('Volver al inicio');
+
+    await enlace.trigger('click');
+    expect(pushMock).toHaveBeenCalledWith('/');
+  });
 });

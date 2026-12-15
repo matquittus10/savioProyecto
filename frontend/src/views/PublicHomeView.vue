@@ -4,7 +4,6 @@
 
     <header class="inicio-header">
       <div class="inicio-header-interior">
-        <!-- El logo disponible tiene fondo fosforescente; mantener esta identificación textual hasta recibir PNG transparente o SVG. -->
         <RouterLink class="inicio-marca" to="/" aria-label="Instituto Domingo Savio, inicio">
           <span class="inicio-marca-nombre">Instituto Domingo Savio</span>
           <span class="inicio-marca-descripcion">Plataforma Educativa · Nivel Secundario</span>
@@ -14,8 +13,10 @@
           <a href="#inicio">Inicio</a>
           <a href="#institucion">Institución</a>
           <a href="#plataforma">Plataforma</a>
-          <a href="#contacto">Contacto</a>
-          <RouterLink class="inicio-boton inicio-boton-nav" to="/login">Ingresar</RouterLink>
+          <a href="#contacto">Acceso</a>
+          <RouterLink class="inicio-boton inicio-boton-nav" :to="rutaAcceso">
+            {{ auth.estaAutenticado ? 'Ir a mi panel' : 'Ingresar' }}
+          </RouterLink>
         </nav>
 
         <details class="inicio-menu-movil">
@@ -24,8 +25,10 @@
             <a href="#inicio">Inicio</a>
             <a href="#institucion">Institución</a>
             <a href="#plataforma">Plataforma</a>
-            <a href="#contacto">Contacto</a>
-            <RouterLink to="/login">Ingresar a la plataforma</RouterLink>
+            <a href="#contacto">Acceso</a>
+            <RouterLink :to="rutaAcceso">
+              {{ auth.estaAutenticado ? 'Ir a mi panel' : 'Ingresar a la plataforma' }}
+            </RouterLink>
           </nav>
         </details>
       </div>
@@ -41,8 +44,8 @@
               Un espacio digital para acompañar el recorrido escolar, acercar a las familias y compartir la vida académica del Nivel Secundario.
             </p>
             <div class="inicio-acciones">
-              <RouterLink class="inicio-boton" to="/login">
-                Ingresar a la plataforma
+              <RouterLink class="inicio-boton" :to="rutaAcceso">
+                {{ auth.estaAutenticado ? 'Ir a mi panel' : 'Ingresar a la plataforma' }}
                 <svg aria-hidden="true" viewBox="0 0 20 20" fill="none"><path d="M4 10h11m-4-4 4 4-4 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" /></svg>
               </RouterLink>
               <a class="inicio-boton-secundario" href="#institucion">Conocer nuestra institución</a>
@@ -123,13 +126,12 @@
             <h2 id="equipo-titulo">Un equipo que acompaña el camino.</h2>
             <p>Conoce al equipo institucional del Instituto Domingo Savio.</p>
           </div>
-          <!-- Confirmar autorización institucional para publicar esta fotografía antes de desplegar a producción. -->
           <figure class="inicio-equipo-foto">
             <img
               src="/images/ids/equipo-institucional.webp"
               width="2406"
               height="1600"
-              alt="Fotografía grupal del equipo institucional; la imagen original incluye logotipos en su borde inferior."
+              alt="Fotografía grupal del equipo institucional del Instituto Domingo Savio."
               loading="lazy"
               decoding="async"
             />
@@ -145,8 +147,8 @@
             <h2 id="acceso-titulo">Tu espacio escolar está a un paso.</h2>
             <p>Familias, estudiantes, docentes y personal institucional cuentan con accesos diferenciados.</p>
           </div>
-          <RouterLink class="inicio-boton inicio-boton-claro" to="/login">
-            Ingresar a la plataforma
+          <RouterLink class="inicio-boton inicio-boton-claro" :to="rutaAcceso">
+            {{ auth.estaAutenticado ? 'Ir a mi panel' : 'Ingresar a la plataforma' }}
             <svg aria-hidden="true" viewBox="0 0 20 20" fill="none"><path d="M4 10h11m-4-4 4 4-4 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" /></svg>
           </RouterLink>
         </div>
@@ -165,8 +167,8 @@
             <a href="#inicio">Inicio</a>
             <a href="#institucion">Institución</a>
             <a href="#plataforma">Plataforma</a>
-            <a href="#contacto">Contacto</a>
-            <RouterLink to="/login">Ingresar</RouterLink>
+            <a href="#contacto">Acceso</a>
+            <RouterLink :to="rutaAcceso">{{ auth.estaAutenticado ? 'Mi panel' : 'Ingresar' }}</RouterLink>
           </nav>
         </div>
         <div class="inicio-footer-base">
@@ -179,6 +181,12 @@
 </template>
 
 <script setup>
+import { computed } from 'vue';
+import { useAuthStore } from '../stores/authStore';
+
+const auth = useAuthStore();
+const rutaAcceso = computed(() => (auth.estaAutenticado ? auth.rutaInicial : '/login'));
+
 const funciones = [
   {
     titulo: 'Seguimiento académico',

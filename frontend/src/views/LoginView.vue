@@ -11,6 +11,12 @@
 
       <div class="login-main-column">
         <div class="login-card">
+          <div class="login-top-bar">
+            <a href="/" class="login-back-link" @click.prevent="volverAlInicio">
+              <span aria-hidden="true">←</span>
+              Volver al inicio
+            </a>
+          </div>
           <div class="login-card-heading">
             <p class="login-eyebrow">Acceso a la plataforma</p>
             <h1 id="login-title">Ingresa a tu espacio educativo</h1>
@@ -257,6 +263,10 @@ function cambiarModo(nuevo) {
   infoMsg.value = '';
 }
 
+function volverAlInicio() {
+  router.push('/');
+}
+
 function extraerError(err) {
   return err?.response?.data?.error || 'No se pudo completar la operación. Verifica tu conexión.';
 }
@@ -463,6 +473,34 @@ async function entrarDirecto(usuario) {
   min-width: 0;
   padding: clamp(1.5rem, 4vw, 3rem);
   background: #fff;
+}
+
+.login-top-bar {
+  margin-bottom: 1rem;
+}
+
+.login-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 44px;
+  padding: 0.35rem 0.65rem 0.35rem 0.25rem;
+  border-radius: 8px;
+  color: #174f38;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+.login-back-link:hover {
+  background: #e8f0eb;
+  color: #174f38;
+}
+
+.login-back-link:focus-visible {
+  outline: 3px solid #216b4b;
+  outline-offset: 3px;
 }
 
 .login-card-heading h1,
