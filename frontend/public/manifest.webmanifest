@@ -1,0 +1,10 @@
+{
+  "name": "Plataforma Educativa IDS — Nivel Secundario",
+  "short_name": "IDS Secundaria",
+  "description": "Seguimiento académico continuo, asistencia y comunicación oficial del Instituto Domingo Savio (La Paz, Bolivia).",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f6f7f4",
+  "theme_color": "#1f4d36",
+  "lang": "es-BO"
+}
