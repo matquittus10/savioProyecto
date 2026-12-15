@@ -6,6 +6,8 @@ const cors = require('cors');
 const cookieParser = require('cookie-parser');
 const { verificarConexionDb } = require('./db/connection');
 const authRoutes = require('./routes/authRoutes');
+const calificacionRoutes = require('./routes/calificacionRoutes');
+const portalFamiliarRoutes = require('./routes/portalFamiliarRoutes');
 const { manejarErrores } = require('./middleware/errorMiddleware');
 
 function crearApp() {
@@ -38,6 +40,8 @@ function crearApp() {
   });
 
   app.use('/api/auth', authRoutes);
+  app.use('/api/academico', calificacionRoutes);
+  app.use('/api/portal', portalFamiliarRoutes);
 
   app.use((_req, res) => {
     res.status(404).json({
