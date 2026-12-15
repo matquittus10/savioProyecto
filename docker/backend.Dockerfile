@@ -3,7 +3,8 @@ FROM node:22-bookworm-slim
 WORKDIR /app
 
 COPY backend/package*.json ./
-RUN npm ci --omit=dev
+RUN npm ci --omit=dev --ignore-scripts \
+  && node -e "const Database = require('better-sqlite3'); new Database(':memory:').close();"
 
 COPY backend/src ./src
 
