@@ -7,9 +7,10 @@ import EstudianteView from '../views/EstudianteView.vue';
 import RegenteView from '../views/RegenteView.vue';
 import SecretariaView from '../views/SecretariaView.vue';
 import DirectorView from '../views/DirectorView.vue';
+import PublicHomeView from '../views/PublicHomeView.vue';
 
 const routes = [
-  { path: '/', redirect: '/login' },
+  { path: '/', name: 'inicio-publico', component: PublicHomeView, meta: { publico: true, portada: true } },
   { path: '/login', name: 'login', component: LoginView, meta: { publico: true } },
   { path: '/docente', name: 'docente', component: DocenteView, meta: { rol: 'docente' } },
   { path: '/apoderado', name: 'apoderado', component: ApoderadoView, meta: { rol: 'apoderado' } },
@@ -32,7 +33,7 @@ router.beforeEach(async (to) => {
   }
 
   if (to.meta.publico) {
-    if (auth.estaAutenticado) {
+    if (auth.estaAutenticado && !to.meta.portada) {
       return auth.rutaInicial;
     }
     return true;

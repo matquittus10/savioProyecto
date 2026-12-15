@@ -1,12 +1,29 @@
 :root {
-  --ids-verde: #1f4d36;
-  --ids-verde-oscuro: #153827;
-  --ids-verde-suave: #e7f0ea;
-  --ids-fondo: #f6f7f4;
+  --ids-color-institucional: #174f38;
+  --ids-color-principal: #216b4b;
+  --ids-color-secundario: #e8f0eb;
+  --ids-color-fondo: #f7f8f6;
+  --ids-color-superficie: #ffffff;
+  --ids-color-texto: #202b25;
+  --ids-color-texto-secundario: #536159;
+  --ids-color-borde: #dce3dd;
+  --ids-font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --ids-space-1: 0.5rem;
+  --ids-space-2: 1rem;
+  --ids-space-3: 1.5rem;
+  --ids-space-4: 2rem;
+  --ids-space-5: 3rem;
+  --ids-content-width: 1160px;
+  --ids-shadow-card: 0 12px 32px rgba(23, 49, 35, 0.07);
+  --ids-transition: 180ms ease;
+  --ids-verde: var(--ids-color-principal);
+  --ids-verde-oscuro: var(--ids-color-institucional);
+  --ids-verde-suave: var(--ids-color-secundario);
+  --ids-fondo: var(--ids-color-fondo);
   --ids-superficie: #ffffff;
-  --ids-borde: #d5dfd7;
-  --ids-texto: #1b241e;
-  --ids-texto-sec: #4b5a50;
+  --ids-borde: var(--ids-color-borde);
+  --ids-texto: var(--ids-color-texto);
+  --ids-texto-sec: var(--ids-color-texto-secundario);
   --ids-ambar-bg: #fef3c7;
   --ids-ambar-borde: #d97706;
   --ids-ambar-texto: #78350f;
@@ -14,7 +31,7 @@
   --ids-alerta-texto: #7f1d1d;
   --ids-ok-bg: #dcfce7;
   --ids-ok-texto: #14532d;
-  --radio: 12px;
+  --radio: 16px;
 }
 
 * {
@@ -25,7 +42,7 @@ html,
 body {
   margin: 0;
   padding: 0;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  font-family: var(--ids-font-family);
   font-size: 16px;
   line-height: 1.5;
   color: var(--ids-texto);

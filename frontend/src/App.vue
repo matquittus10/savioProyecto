@@ -1,5 +1,8 @@
 <template>
   <div :class="{ 'modo-ahorro': ui.modoAhorroDatos }">
+    <RouterView v-if="route.meta.portada" />
+
+    <template v-else>
     <header class="topbar" role="banner">
       <div class="topbar-brand">
         <h1>Plataforma Educativa IDS</h1>
@@ -41,16 +44,18 @@
         Plataforma complementaria al SIE (Ministerio de Educación). Datos de demostración 100 % ficticios conforme a la Ley N.° 548. Prohibidos los rankings comparativos entre estudiantes.
       </footer>
     </main>
+    </template>
   </div>
 </template>
 
 <script setup>
 import { onMounted, onUnmounted } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from './stores/authStore';
 import { useUiStore } from './stores/uiStore';
 
 const router = useRouter();
+const route = useRoute();
 const auth = useAuthStore();
 const ui = useUiStore();
 
