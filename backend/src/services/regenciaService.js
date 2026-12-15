@@ -394,6 +394,19 @@ function solicitarRetiroTemporal({ usuario, estudianteId, nombreAutorizado, pare
   }
 
   const fechaValida = obtenerFechaHoyIso();
+  const yaExisteMismoDia = regenciaModel.buscarRetiroTemporalActivoMismoDia(
+    Number(estudianteId),
+    ciLimpio,
+    fechaValida
+  );
+  if (yaExisteMismoDia) {
+    throw new AppError(
+      'Ya existe una autorización temporal vigente o pendiente para esa persona y estudiante en el día de hoy.',
+      409,
+      'RETIRO_TEMPORAL_DUPLICADO'
+    );
+  }
+
   const solicitud = regenciaModel.insertarRetiroTemporal({
     estudianteId: Number(estudianteId),
     solicitadoPor: usuario.id,

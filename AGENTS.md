@@ -42,3 +42,12 @@ Plataforma Web Progresiva (PWA) liviana, accesible e inclusiva para el seguimien
 - Frontend tests: `cd frontend && npm test`
 - Frontend build: `cd frontend && npm run build`
 - Auditoría de dependencias: `cd backend && npm audit --audit-level=high` y `cd frontend && npm audit --audit-level=high`
+
+## Guardrails de Seguridad (Obligatorios en toda modificación futura)
+1. **Nunca almacenar JWT en `localStorage` ni `sessionStorage`**: el token de sesión viaja exclusivamente en cookie `HttpOnly` (`savio_token`) con `SameSite=Lax` y `Secure` en producción; el cierre de sesión debe revocar el `jti`.
+2. **Validación anti-IDOR obligatoria**: todo endpoint que reciba `estudianteId`, `cursoId`, `comunicadoId` o `mensajeId` debe validar la pertenencia del usuario autenticado (vínculo `apoderado_estudiante`, coincidencia de `estudiante.usuario_id` o `asignaciones_docente`), devolviendo `403 Forbidden` y registrando el evento en `audit_logs`.
+3. **RBAC explícito por ruta**: toda nueva ruta en `backend/src/routes/` debe declararse tras `autenticar` y especificar `requerirRoles(...)`. El historial disciplinario solo es accesible por `regente` y `director`.
+4. **Cero SQL dinámico concatenado y cero XSS sin sanitizar**: usar exclusivamente placeholders `?` de `better-sqlite3` dentro de `backend/src/models/` y sanitizar todo texto libre en `services/` con `sanitizarTexto` (y `escaparCeldaCsv` en exportaciones).
+5. **Rate limiting y cabeceras defensivas**: mantener `helmet()` global y `crearRateLimitAuth()` en todo endpoint de autenticación o recuperación.
+6. **Protección de privacidad (Ley N.° 548)**: nunca exponer `password_hash`, teléfonos personales docentes ni métricas de ranking comparativo entre menores. Nunca versionar archivos `.env` ni secretos reales.
+

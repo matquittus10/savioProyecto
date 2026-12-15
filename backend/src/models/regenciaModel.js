@@ -319,6 +319,20 @@ function buscarRetiroTemporalPorId(id) {
   return obtenerDb().prepare('SELECT * FROM retiros_temporales WHERE id = ?').get(id);
 }
 
+function buscarRetiroTemporalActivoMismoDia(estudianteId, ciAutorizado, fechaValida) {
+  return obtenerDb()
+    .prepare(`
+      SELECT id, estado
+      FROM retiros_temporales
+      WHERE estudiante_id = ?
+        AND LOWER(TRIM(ci_autorizado)) = LOWER(TRIM(?))
+        AND fecha_valida = ?
+        AND estado IN ('pendiente_validacion', 'aprobado')
+      LIMIT 1
+    `)
+    .get(estudianteId, ciAutorizado, fechaValida);
+}
+
 function actualizarEstadoRetiroTemporal({ id, estado, validadoPor }) {
   obtenerDb()
     .prepare(`
@@ -353,5 +367,6 @@ module.exports = {
   insertarRetiroTemporal,
   listarRetirosTemporales,
   buscarRetiroTemporalPorId,
+  buscarRetiroTemporalActivoMismoDia,
   actualizarEstadoRetiroTemporal
 };
