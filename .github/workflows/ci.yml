@@ -1,0 +1,92 @@
+name: CI y Security Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend-ci:
+    name: Backend CI (Vitest + Supertest + Security)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Instalar dependencias backend
+        run: npm ci
+
+      - name: Ejecutar pruebas backend (incluye security.test.js)
+        run: npm test
+
+  frontend-ci:
+    name: Frontend CI (Vitest + Build PWA)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar dependencias frontend
+        run: npm ci
+
+      - name: Ejecutar pruebas frontend
+        run: npm test
+
+      - name: Compilar bundle PWA de producción
+        run: npm run build
+
+  security-gate:
+    name: Security Gate (npm audit + Verificación de Secretos)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Verificar que no existan archivos .env versionados
+        run: |
+          ENV_TRACKED=$(git ls-files | grep -E '(^|/)\.env($|\.)' | grep -v '\.env\.example$' || true)
+          if [ -n "$ENV_TRACKED" ]; then
+            echo "ERROR: Archivo .env versionado detectado: $ENV_TRACKED"
+            exit 1
+          fi
+
+      - name: Verificar ausencia de secretos hardcodeados en código fuente
+        run: |
+          if grep -rnE '(AKIA[0-9A-Z]{16}|BEGIN RSA PRIVATE KEY|ghp_[0-9a-zA-Z]{36})' backend/src frontend/src; then
+            echo "ERROR: Posible secreto hardcodeado detectado."
+            exit 1
+          fi
+
+      - name: Auditoría de dependencias Backend (nivel high)
+        working-directory: backend
+        run: npm ci && npm audit --audit-level=high
+
+      - name: Auditoría de dependencias Frontend (nivel high)
+        working-directory: frontend
+        run: npm ci && npm audit --audit-level=high

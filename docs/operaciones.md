@@ -1,0 +1,109 @@
+# Guía de Operaciones, Respaldos y Rollback — `savioProyecto`
+
+Manual operativo técnico diseñado para mitigar el riesgo de administrador único (`bus factor = 1`, `RNF-05`), asegurando despliegues reproducibles, respaldos verificables de SQLite y reversión rápida ante fallos.
+
+---
+
+## 1. Requisitos Previos y Configuración de Entorno
+1. Copiar la plantilla versionada `.env.example` hacia `.env` (nunca versionar `.env` en Git):
+   ```bash
+   cp .env.example .env
+   ```
+2. Editar `.env` en producción con valores seguros:
+   - `NODE_ENV=production`
+   - `JWT_SECRET`: cadena aleatoria de mínimo 32 caracteres (`openssl rand -hex 32`)
+   - `COOKIE_SECURE=true` (cuando el sitio opera detrás de proxy HTTPS/TLS 1.3)
+   - `DEMO_MOSTRAR_CODIGO=false`
+   - `CORS_ORIGIN=https://plataforma.ids.edu.bo` (o `http://localhost:8080` en entorno de prueba Docker)
+
+---
+
+## 2. Despliegue con Docker Compose
+
+### 2.1 Arranque local desde código fuente
+```bash
+docker compose up -d --build
+```
+- **Backend**: puerto `3000`, base de datos SQLite persistida en el volumen nombrado `savio_sqlite_data` montado en `/app/data/savio.db`.
+- **Frontend PWA (Nginx)**: puerto `8080`, sirve el bundle ligero compilado y hace proxy transparente de `/api/` y `/health` hacia `backend:3000`.
+
+### 2.2 Arranque usando imágenes publicadas en GHCR
+```bash
+export IMAGE_TAG=1.0.0
+docker compose pull
+docker compose up -d
+```
+
+---
+
+## 3. Smoke Test de Verificación (`/health`)
+Tras cada despliegue o rollback, verificar que el backend y SQLite respondan `200 OK`:
+
+```bash
+# Directo al backend
+curl -fsS http://localhost:3000/health
+
+# A través del proxy Nginx del frontend
+curl -fsS http://localhost:8080/health
+```
+Respuesta esperada:
+```json
+{"status":"ok","database":"connected","timestamp":"2026-12-15T01:16:24.239Z"}
+```
+*(Nota de honestidad técnica: El smoke test contra `GET /health` fue verificado ejecutando `node backend/src/server.js` localmente con respuesta `200 OK`; la estación de desarrollo no cuenta con Docker Desktop instalado, por lo que la construcción y publicación de contenedores se ejecuta y valida mediante el workflow `.github/workflows/docker.yml` en GitHub Actions).*
+
+---
+
+## 4. Respaldos Diarios y Restauración SQLite (RNF-05: RPO <= 24h, RTO < 30 min)
+
+### 4.1 Respaldo en caliente sin corrupción WAL
+```bash
+FECHA=$(date +%Y%m%d-%H%M)
+docker compose exec -T backend node -e "
+  const Database = require('better-sqlite3');
+  const db = new Database('/app/data/savio.db', { readonly: true });
+  db.backup('/app/data/backup-${FECHA}.db').then(() => { db.close(); console.log('Respaldo completado'); });
+"
+docker cp savio-backend:/app/data/backup-${FECHA}.db ./backups/backup-${FECHA}.db
+```
+Copiar el archivo `./backups/backup-${FECHA}.db` diariamente a almacenamiento en nube independiente (ej. bucket cifrado o Google Drive/OneDrive institucional).
+
+### 4.2 Procedimiento de restauración (< 30 minutos)
+```bash
+docker compose stop backend
+docker run --rm -v savioproyecto_savio_sqlite_data:/data -v "$(pwd)/backups:/backup" alpine \
+  cp /backup/backup-YYYYMMDD-HHMM.db /data/savio.db
+docker compose start backend
+curl -fsS http://localhost:3000/health
+```
+
+---
+
+## 5. Procedimiento de Rollback (`v1.1.0` defectuosa → `v1.0.0` estable)
+
+Si un despliegue etiquetado como `v1.1.0` falla el smoke test `/health` o introduce una regresión crítica:
+
+1. **Publicación previa de referencia**: El workflow `.github/workflows/docker.yml` publica automáticamente las imágenes inmutables por versión semántica al crear cada tag Git:
+   ```bash
+   git tag v1.0.0 && git push origin v1.0.0
+   # Imágenes resultantes en GHCR:
+   # ghcr.io/matquittus10/savioproyecto-backend:1.0.0
+   # ghcr.io/matquittus10/savioproyecto-frontend:1.0.0
+   ```
+2. **Detectar el fallo en `v1.1.0`**:
+   ```bash
+   curl -i http://localhost:3000/health
+   docker compose logs --tail=100 backend
+   ```
+3. **Ejecutar rollback inmediato fijando `IMAGE_TAG=1.0.0`**:
+   ```bash
+   export IMAGE_TAG=1.0.0
+   docker compose pull backend frontend
+   docker compose up -d --no-build --force-recreate backend frontend
+   ```
+4. **Verificar recuperación de servicio**:
+   ```bash
+   curl -fsS http://localhost:3000/health
+   curl -fsS http://localhost:8080/health
+   ```
+5. **Confirmar persistencia de datos**: Al residir SQLite en el volumen `savio_sqlite_data`, el rollback de imágenes no elimina registros escolares. Si `v1.1.0` aplicó una migración destructiva de esquema, restaurar primero el respaldo previo de la Sección 4.2.
