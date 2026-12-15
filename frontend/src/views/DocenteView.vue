@@ -134,9 +134,6 @@
             <option :value="3">3.° Trimestre</option>
           </select>
         </div>
-        <button type="button" class="docente-boton-secundario docente-control-conexion" @click="alternarConexionDemo">
-          {{ sinConexion ? 'Restablecer conexión (demostración)' : 'Simular modo sin conexión (demostración)' }}
-        </button>
       </div>
 
       <div v-if="asignacionActual" class="docente-planilla-contexto">
@@ -480,7 +477,6 @@ const erroresPlanilla = ref([]);
 const estadoAsignaciones = ref('loading');
 const estadoPlanilla = ref('loading');
 const guardando = ref(false);
-const sinConexion = ref(false);
 const hayBorradorPendiente = ref(false);
 const hayConfirmacionServidor = ref(false);
 const estadoGuardado = ref('local');
@@ -621,7 +617,7 @@ async function guardarPlanilla() {
   if (erroresPlanilla.value.length) return;
 
   const { cursoId, materiaId } = idsActuales();
-  if (sinConexion.value || !navigator.onLine) {
+  if (!ui.enLinea || !navigator.onLine) {
     guardarBorradorLocal(cursoId, materiaId, trimestre.value, filas.value);
     hayBorradorPendiente.value = true;
     estadoGuardado.value = 'local';
@@ -832,10 +828,6 @@ async function responderMensaje(id) {
   } finally {
     enviandoRespuesta.value = null;
   }
-}
-
-function alternarConexionDemo() {
-  sinConexion.value = !sinConexion.value;
 }
 
 watch(seccionActual, (seccion, anterior) => {
@@ -1058,17 +1050,13 @@ onMounted(async () => {
 .docente-controles-planilla,
 .docente-csv-contexto {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(180px, 0.45fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(180px, 0.45fr);
   align-items: end;
   gap: 0.75rem;
 }
 
 .docente-controles-planilla .campo,
 .docente-csv-contexto .campo {
-  margin-bottom: 0;
-}
-
-.docente-control-conexion {
   margin-bottom: 0;
 }
 
@@ -1399,11 +1387,6 @@ onMounted(async () => {
 
   .docente-controles-planilla {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .docente-control-conexion {
-    grid-column: 1 / -1;
-    justify-self: start;
   }
 }
 

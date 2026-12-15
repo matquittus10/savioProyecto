@@ -3,6 +3,7 @@
     <RouterView v-if="route.meta.portada" />
 
     <template v-else>
+      <a class="skip-link" href="#contenido-principal">Saltar al contenido principal</a>
       <header class="app-shell-header" role="banner">
         <div class="app-shell-header-inner">
           <RouterLink class="app-shell-brand" to="/" aria-label="Instituto Domingo Savio, portada pública">
@@ -36,7 +37,7 @@
         </div>
       </header>
 
-      <main class="contenedor app-shell-main" role="main">
+      <main id="contenido-principal" class="contenedor app-shell-main" role="main">
         <div
           v-if="ui.notificacion"
           class="alerta toast"
