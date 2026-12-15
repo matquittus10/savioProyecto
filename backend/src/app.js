@@ -8,6 +8,9 @@ const { verificarConexionDb } = require('./db/connection');
 const authRoutes = require('./routes/authRoutes');
 const calificacionRoutes = require('./routes/calificacionRoutes');
 const portalFamiliarRoutes = require('./routes/portalFamiliarRoutes');
+const regenciaRoutes = require('./routes/regenciaRoutes');
+const comunicadoRoutes = require('./routes/comunicadoRoutes');
+const gestionRoutes = require('./routes/gestionRoutes');
 const { manejarErrores } = require('./middleware/errorMiddleware');
 
 function crearApp() {
@@ -42,6 +45,9 @@ function crearApp() {
   app.use('/api/auth', authRoutes);
   app.use('/api/academico', calificacionRoutes);
   app.use('/api/portal', portalFamiliarRoutes);
+  app.use('/api/regencia', regenciaRoutes);
+  app.use('/api/comunicados', comunicadoRoutes);
+  app.use('/api/gestion', gestionRoutes);
 
   app.use((_req, res) => {
     res.status(404).json({
