@@ -4,6 +4,7 @@
 
     <header class="inicio-header">
       <div class="inicio-header-interior">
+        <!-- El logo disponible tiene fondo fosforescente; mantener esta identificación textual hasta recibir PNG transparente o SVG. -->
         <RouterLink class="inicio-marca" to="/" aria-label="Instituto Domingo Savio, inicio">
           <span class="inicio-marca-nombre">Instituto Domingo Savio</span>
           <span class="inicio-marca-descripcion">Plataforma Educativa · Nivel Secundario</span>
@@ -49,31 +50,17 @@
             <p class="inicio-hero-nota">Plataforma complementaria al sistema oficial de educación.</p>
           </div>
 
-          <div class="inicio-hero-arte" aria-label="Ilustración conceptual de aprendizaje y comunidad">
-            <div class="inicio-arte-marco">
-              <svg class="inicio-ilustracion" viewBox="0 0 640 520" role="img" aria-labelledby="arte-titulo arte-descripcion">
-                <title id="arte-titulo">Aprender en comunidad</title>
-                <desc id="arte-descripcion">Ilustración abstracta con formas arquitectónicas, caminos y hojas en tonos verdes.</desc>
-                <rect x="24" y="24" width="592" height="472" rx="28" fill="#E9F0EA" />
-                <circle cx="489" cy="132" r="58" fill="#D2E3D7" />
-                <path d="M112 415V218c0-82 66-148 148-148s148 66 148 148v197H112Z" fill="#174F38" />
-                <path d="M164 415V222c0-53 43-96 96-96s96 43 96 96v193H164Z" fill="#F7F8F6" />
-                <path d="M214 415V236c0-25 21-46 46-46s46 21 46 46v179" fill="#DCE9DF" />
-                <path d="M66 416h510" stroke="#174F38" stroke-width="3" stroke-linecap="round" />
-                <path d="M80 367c49-20 83-18 119 2m282-3c28-19 53-22 82-12" stroke="#7FA68D" stroke-width="5" stroke-linecap="round" />
-                <path d="M94 342c-17-27-14-52 10-68 24 26 21 49-10 68Zm26 16c2-31 19-49 51-48 0 33-17 49-51 48Zm-3 1c-7-29 3-51 32-62 9 31-1 51-32 62Z" fill="#7FA68D" />
-                <path d="M506 368c-5-27 7-47 34-57 7 29-5 48-34 57Zm23 7c8-25 26-37 54-32-7 28-25 39-54 32Zm-6-1c-2-27 12-44 42-49 2 30-12 46-42 49Z" fill="#7FA68D" />
-                <path d="M444 259h67m-34-34v68" stroke="#B7CCBD" stroke-width="3" stroke-linecap="round" />
-                <circle cx="456" cy="190" r="5" fill="#216B4B" />
-                <circle cx="493" cy="215" r="4" fill="#216B4B" />
-              </svg>
-              <div class="inicio-arte-etiqueta">
-                <span class="inicio-punto" aria-hidden="true"></span>
-                <span>Una comunidad que aprende y crece</span>
-              </div>
-            </div>
-            <p class="inicio-arte-aclaracion">Ilustración conceptual · fotografía institucional pendiente</p>
-          </div>
+          <figure class="inicio-hero-foto">
+            <img
+              src="/images/ids/fachada.webp"
+              width="597"
+              height="335"
+              alt="Fachada del Instituto Domingo Savio en La Paz."
+              fetchpriority="high"
+              decoding="async"
+            />
+            <figcaption><span aria-hidden="true"></span> Instituto Domingo Savio · La Paz</figcaption>
+          </figure>
         </div>
         <a class="inicio-indicador-scroll" href="#institucion"><span aria-hidden="true"></span> Descubre la plataforma</a>
       </section>
@@ -126,6 +113,28 @@
               <svg aria-hidden="true" viewBox="0 0 20 20" fill="none"><path d="M4 10h11m-4-4 4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
             </li>
           </ul>
+        </div>
+      </section>
+
+      <section class="inicio-equipo" aria-labelledby="equipo-titulo">
+        <div class="inicio-contenedor inicio-equipo-grid">
+          <div class="inicio-equipo-intro">
+            <p class="inicio-ceja">Comunidad educativa</p>
+            <h2 id="equipo-titulo">Un equipo que acompaña el camino.</h2>
+            <p>Conoce al equipo institucional del Instituto Domingo Savio.</p>
+          </div>
+          <!-- Confirmar autorización institucional para publicar esta fotografía antes de desplegar a producción. -->
+          <figure class="inicio-equipo-foto">
+            <img
+              src="/images/ids/equipo-institucional.webp"
+              width="2406"
+              height="1600"
+              alt="Fotografía grupal del equipo institucional; la imagen original incluye logotipos en su borde inferior."
+              loading="lazy"
+              decoding="async"
+            />
+            <figcaption>Equipo institucional del Instituto Domingo Savio</figcaption>
+          </figure>
         </div>
       </section>
 
@@ -246,7 +255,7 @@ const roles = ['Familias y apoderados', 'Estudiantes', 'Docentes', 'Personal ins
 .inicio-boton-secundario { color: var(--inicio-verde-oscuro) !important; border-color: #aebdb2; background: rgba(255,255,255,.68); }
 .inicio-boton-secundario:hover { background: #fff; border-color: var(--inicio-verde); }
 
-.inicio-hero { position: relative; overflow: hidden; padding: clamp(56px, 8vw, 104px) 0 84px; background: linear-gradient(105deg, #f6f8f5 0%, #f6f8f5 56%, #edf3ee 100%); }
+.inicio-hero { position: relative; overflow: hidden; padding: clamp(48px, 6.5vw, 82px) 0 68px; background: linear-gradient(105deg, #f6f8f5 0%, #f6f8f5 56%, #edf3ee 100%); }
 .inicio-hero::before { position: absolute; top: -220px; right: -190px; width: 540px; height: 540px; border: 1px solid rgba(33,107,75,.09); border-radius: 50%; content: ''; }
 .inicio-hero-grid { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(390px, .94fr); align-items: center; gap: clamp(32px, 6vw, 88px); }
 .inicio-hero-texto { max-width: 610px; }
@@ -258,16 +267,15 @@ const roles = ['Familias y apoderados', 'Estudiantes', 'Docentes', 'Personal ins
 .inicio-bajada { max-width: 545px; margin: 25px 0 0; color: var(--inicio-secundario); font-size: 1.125rem; line-height: 1.7; }
 .inicio-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 30px; }
 .inicio-hero-nota { margin: 22px 0 0; color: #59675e; font-size: .9375rem; }
-.inicio-hero-arte { min-width: 0; }
-.inicio-arte-marco { position: relative; padding: 12px; border: 1px solid rgba(23,79,56,.1); border-radius: 25px; background: rgba(255,255,255,.66); box-shadow: 0 22px 55px rgba(27,57,39,.09); transform: rotate(1.3deg); }
-.inicio-ilustracion { width: 100%; height: auto; display: block; border-radius: 17px; }
-.inicio-arte-etiqueta { position: absolute; left: 30px; bottom: 29px; min-height: 48px; padding: 0 16px; display: inline-flex; align-items: center; gap: 10px; color: var(--inicio-verde-oscuro); background: rgba(255,255,255,.95); border: 1px solid rgba(220,227,221,.9); border-radius: 8px; box-shadow: 0 6px 18px rgba(26,54,38,.1); font-size: .9375rem; font-weight: 650; }
-.inicio-arte-aclaracion { margin: 17px 3px 0; color: #59675e; font-size: .875rem; text-align: right; }
+.inicio-hero-foto { min-width: 0; margin: 0; padding: 9px; background: #fff; border: 1px solid rgba(23,79,56,.12); border-radius: 18px; box-shadow: 0 20px 48px rgba(27,57,39,.12); }
+.inicio-hero-foto img { width: 100%; height: auto; max-height: 335px; display: block; object-fit: cover; object-position: center; border-radius: 11px; }
+.inicio-hero-foto figcaption { min-height: 42px; padding: 9px 8px 0; display: flex; align-items: center; gap: 9px; color: var(--inicio-secundario); font-size: .875rem; }
+.inicio-hero-foto figcaption span { width: 7px; height: 7px; flex: none; background: var(--inicio-verde); border-radius: 50%; }
 .inicio-indicador-scroll { position: absolute; bottom: 22px; left: 50%; display: flex; align-items: center; gap: 10px; color: #536159 !important; font-size: .875rem; text-decoration: none; transform: translateX(-50%); }
 .inicio-indicador-scroll span { width: 20px; height: 30px; display: inline-block; border: 1px solid #8b9d90; border-radius: 12px; }
 .inicio-indicador-scroll span::after { width: 3px; height: 6px; margin: 6px auto; display: block; border-radius: 2px; background: var(--inicio-verde); content: ''; }
 
-.inicio-institucion { padding: clamp(70px, 9vw, 118px) 0; background: #fff; }
+.inicio-institucion { padding: clamp(58px, 7vw, 88px) 0; background: #fff; }
 .inicio-institucion-grid { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(35px, 8vw, 120px); align-items: center; }
 .inicio-institucion .inicio-ceja, .inicio-comunidad .inicio-ceja, .inicio-acceso .inicio-ceja { margin-bottom: 17px; }
 .inicio-institucion h2, .inicio-comunidad h2 { max-width: 540px; font-size: clamp(2.2rem, 4vw, 3.45rem); line-height: 1.1; }
@@ -276,7 +284,7 @@ const roles = ['Familias y apoderados', 'Estudiantes', 'Docentes', 'Personal ins
 .inicio-enlace span { font-size: 1.2rem; transition: transform var(--ids-transition); }
 .inicio-enlace:hover span { transform: translateX(4px); }
 
-.inicio-seccion { padding: clamp(70px, 8vw, 104px) 0; }
+.inicio-seccion { padding: clamp(58px, 7vw, 82px) 0; }
 .inicio-funciones { background: var(--inicio-fondo); }
 .inicio-seccion-cabecera { max-width: 680px; margin-bottom: 43px; }
 .inicio-seccion-cabecera .inicio-ceja { margin-bottom: 13px; }
@@ -290,7 +298,7 @@ const roles = ['Familias y apoderados', 'Estudiantes', 'Docentes', 'Personal ins
 .inicio-funcion h3 { margin: 0 0 9px; color: var(--inicio-tinta); font-size: 1.1875rem; line-height: 1.35; letter-spacing: -.02em; }
 .inicio-funcion p { max-width: 330px; margin: 0; color: var(--inicio-secundario); font-size: 1rem; line-height: 1.6; }
 
-.inicio-comunidad { padding: clamp(70px, 8vw, 104px) 0; color: #fff; background: var(--inicio-verde-oscuro); }
+.inicio-comunidad { padding: clamp(58px, 7vw, 82px) 0; color: #fff; background: var(--inicio-verde-oscuro); }
 .inicio-comunidad-grid { display: grid; grid-template-columns: .9fr 1fr; gap: clamp(40px, 8vw, 110px); align-items: center; }
 .inicio-comunidad .inicio-ceja { color: #bdd4c4; }
 .inicio-comunidad h2 { color: #fff; }
@@ -300,6 +308,15 @@ const roles = ['Familias y apoderados', 'Estudiantes', 'Docentes', 'Personal ins
 .inicio-roles li { min-height: 71px; display: grid; grid-template-columns: 42px 1fr 22px; align-items: center; gap: 14px; border-bottom: 1px solid rgba(255,255,255,.28); font-size: 1.0625rem; font-weight: 600; }
 .inicio-roles li > span { color: #bdd4c4; font-size: .875rem; }
 .inicio-roles svg { color: #bdd4c4; }
+
+.inicio-equipo { padding: clamp(58px, 7vw, 82px) 0; background: #f3f6f3; }
+.inicio-equipo-grid { display: grid; grid-template-columns: minmax(220px, .72fr) minmax(0, 1.5fr); align-items: center; gap: clamp(28px, 5vw, 72px); }
+.inicio-equipo .inicio-ceja { margin-bottom: 13px; }
+.inicio-equipo h2 { margin: 0; color: var(--inicio-verde-oscuro); font-size: clamp(2rem, 3.5vw, 2.8rem); line-height: 1.12; letter-spacing: -.045em; }
+.inicio-equipo-intro p:last-child { margin: 17px 0 0; color: var(--inicio-secundario); font-size: 1rem; line-height: 1.65; }
+.inicio-equipo-foto { min-width: 0; margin: 0; padding: 8px; background: #fff; border: 1px solid var(--inicio-borde); border-radius: 14px; box-shadow: 0 12px 30px rgba(27,57,39,.08); }
+.inicio-equipo-foto img { width: 100%; height: auto; display: block; object-fit: contain; border-radius: 8px; }
+.inicio-equipo-foto figcaption { padding: 11px 8px 4px; color: var(--inicio-secundario); font-size: .875rem; }
 
 .inicio-acceso { padding: clamp(60px, 7vw, 86px) 0; background: #edf3ee; }
 .inicio-acceso-panel { display: flex; justify-content: space-between; align-items: center; gap: 40px; }
@@ -332,10 +349,10 @@ const roles = ['Familias y apoderados', 'Estudiantes', 'Docentes', 'Personal ins
   .inicio-hero-grid { grid-template-columns: 1fr; gap: 34px; }
   .inicio-hero h1 { max-width: 570px; font-size: clamp(2.7rem, 10vw, 4rem); }
   .inicio-bajada { margin-top: 19px; font-size: 1.0625rem; }
-  .inicio-hero-arte { width: min(100%, 500px); margin-inline: auto; }
-  .inicio-arte-aclaracion { text-align: center; }
+  .inicio-hero-foto { width: min(100%, 597px); margin-inline: auto; }
   .inicio-indicador-scroll { display: none; }
   .inicio-institucion-grid, .inicio-comunidad-grid { grid-template-columns: 1fr; gap: 27px; }
+  .inicio-equipo-grid { grid-template-columns: 1fr; gap: 22px; }
   .inicio-institucion { padding-block: 68px; }
   .inicio-seccion, .inicio-comunidad { padding-block: 68px; }
   .inicio-seccion-cabecera { margin-bottom: 30px; }
@@ -357,7 +374,6 @@ const roles = ['Familias y apoderados', 'Estudiantes', 'Docentes', 'Personal ins
   .inicio-funciones-grid { grid-template-columns: 1fr; }
   .inicio-funcion { min-height: 0; padding: 22px; }
   .inicio-funcion-linea { margin: 15px 0 12px; }
-  .inicio-arte-etiqueta { left: 20px; bottom: 21px; min-height: 44px; padding-inline: 10px; font-size: .875rem; }
   .inicio-footer-base { flex-direction: column; }
 }
 
