@@ -21,6 +21,13 @@ const estudiantePrueba = {
   autorizadosTemporalesHoy: []
 };
 
+function fechaHoyIso() {
+  const hoy = new Date();
+  const mes = String(hoy.getMonth() + 1).padStart(2, '0');
+  const dia = String(hoy.getDate()).padStart(2, '0');
+  return `${hoy.getFullYear()}-${mes}-${dia}`;
+}
+
 function crearRespuestaApi(ruta, opciones = {}) {
   if (ruta === '/regencia/resumen-dia') {
     return Promise.resolve({ data: {
@@ -201,6 +208,7 @@ describe('RegenteView — navegación y operaciones conservadas', () => {
       return crearRespuestaApi(ruta, opciones);
     });
 
+    const fechaEsperada = fechaHoyIso();
     const { wrapper, router, pinia } = await montarRegencia();
     await wrapper.get('a[href*="seccion=licencias"]').trigger('click');
     await flushPromises();
@@ -230,8 +238,8 @@ describe('RegenteView — navegación y operaciones conservadas', () => {
 
     expect(api.post).toHaveBeenCalledWith('/regencia/licencias', {
       estudianteId: estudiantePrueba.estudianteId,
-      fechaInicio: '2026-12-15',
-      fechaFin: '2026-12-15',
+      fechaInicio: fechaEsperada,
+      fechaFin: fechaEsperada,
       observacion: 'Justificativo de prueba'
     });
     expect(wrapper.text()).toContain('Justificativo de prueba');
