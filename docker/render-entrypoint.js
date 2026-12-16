@@ -37,9 +37,12 @@ function prepararNginx() {
   }
 
   fs.writeFileSync('/etc/nginx/conf.d/default.conf', configuracion.stdout);
-  const validacion = spawnSync('nginx', ['-t'], { encoding: 'utf8' });
+  const validacion = spawnSync('nginx', ['-t'], { stdio: 'inherit' });
+  if (validacion.error) {
+    throw validacion.error;
+  }
   if (validacion.status !== 0) {
-    throw new Error(`La configuración de Nginx no es válida: ${validacion.stderr || validacion.stdout}`);
+    throw new Error('La configuración de Nginx no es válida.');
   }
 
   const commit = process.env.RENDER_GIT_COMMIT || 'local';

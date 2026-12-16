@@ -121,6 +121,15 @@ En pull requests el job `render-image-smoke` construye y levanta localmente la i
 
 ## Validaciones realizadas y pendientes
 
+### Incidente del primer Pull Request de CI/CD
+
+- **Evidencia:** [PR #1](https://github.com/matquittus10/savioProyecto/pull/1), [ejecución 49932326073](https://github.com/matquittus10/savioProyecto/actions/runs/49932326073), commit probado `21f0651`.
+- Backend CI, Frontend CI, Security Gate y smoke de Compose aprobaron. La construcción de la imagen Render terminó, pero su smoke test falló con `ERROR: La imagen de Render no respondió en /health`.
+- Los logs del contenedor mostraron que `nginx -t` falló al abrir `/var/log/nginx/error.log`, que es un enlace a `/dev/stderr`, con `ENXIO`.
+- **Causa raíz:** `spawnSync('nginx', ['-t'])` usaba el `stdio: 'pipe'` predeterminado de Node. Nginx sigue el enlace `/dev/stderr` (hacia `/proc/self/fd/2`) e intenta abrirlo como archivo; al ser un pipe creado por `spawnSync`, el kernel devuelve `ENXIO`. La posterior ejecución de Nginx ya usaba `stdio: 'inherit'`, por eso el problema estaba específicamente en la comprobación de configuración.
+- **Corrección:** `nginx -t` ahora se ejecuta con `stdio: 'inherit'`. Conserva la validación, dirige sus diagnósticos al stderr del contenedor para que aparezcan en `docker logs`, y falla si el proceso no puede iniciar o devuelve un estado distinto de cero.
+- **Reproducción local estática:** Node reprodujo `open('/dev/stderr')` con `stdio: 'pipe'` y devolvió `ENXIO`; con `stdio: 'inherit'` abrió correctamente. Docker no está instalado localmente, así que el smoke de imagen corregido aún requiere una nueva ejecución de GitHub Actions.
+
 **Realizadas localmente:**
 
 - Inspección de Express, `server.js`, cookies/JWT, `DB_PATH`, seed ficticio, Vite, service worker, Nginx y Dockerfiles originales.
@@ -135,6 +144,7 @@ En pull requests el job `render-image-smoke` construye y levanta localmente la i
 **Pendientes/bloqueos:**
 
 - No hay Docker instalado en el entorno local: no se construyó ni ejecutó `docker/render.Dockerfile` ni se pudo probar Nginx/supervisor real. Esos pasos están incorporados a GitHub Actions.
+- Volver a ejecutar el smoke test de la imagen Render en GitHub Actions para confirmar la corrección dentro del contenedor; el resultado todavía no existe.
 - PyYAML interpreta `off` como booleano según YAML 1.1; se corrigió `render.yaml` para escribir `autoDeployTrigger: 'off'` explícitamente como cadena. El esquema del Blueprint todavía debe confirmarse al importarlo en Render.
 - La URL, deploy hook y servicio Render no existen todavía; el panel debe configurarlos después de revisar e integrar la rama.
 - No se probó terminación TLS ni smoke público contra Render; los atributos de cookie se comprobaron localmente y el acceso HTTPS público se verificará cuando exista URL y hook.

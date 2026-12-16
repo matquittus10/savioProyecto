@@ -169,3 +169,34 @@ Validaciones realizadas: YAML parseado con PyYAML y `.github/workflows/ci.yml` a
 ### Validaciones/correcciones
 
 Validaciones realizadas: YAML de Render, Actions y Compose parseado; `actionlint` 1.7.7 pasó; `node --check` y `bash -n` pasaron; `git diff --check` pasó; se verificaron las dependencias y condiciones del workflow. Un backend local con SQLite en memoria y JWT aleatorio aprobó `/health`, login ficticio con cookie segura y API 404 JSON. Se corrigió `autoDeployTrigger: off` a `'off'` al detectar la ambigüedad YAML 1.1 de PyYAML. No hay Docker local, así que build, Nginx de contenedor y smoke público todavía no se ejecutaron; están programados en GitHub Actions. No se creó servicio remoto, no se hizo push/merge.
+
+## 2026-12-16 — Iteración de corrección del primer smoke test Render
+
+### Prompt recibido
+
+> Ejecutamos nuestro primer Pull Request real de CI/CD en GitHub Actions.
+>
+> PR: https://github.com/matquittus10/savioProyecto/pull/1
+>
+> Ejecución: https://github.com/matquittus10/savioProyecto/actions/runs/49932326073
+>
+> Commit: 21f0651
+>
+> RESULTADOS: Backend CI, Frontend CI, Security Gate, Smoke test Docker Compose y construcción de imagen única para Render aprobaron; falló el smoke test de la imagen Render con `ERROR: La imagen de Render no respondió en /health`.
+>
+> Los logs indicaron que Nginx validó la sintaxis, pero después `open()` de `/var/log/nginx/error.log` falló (`ENXIO: No such device or address`).
+>
+> Inspecciona Dockerfile, entrypoint y plantilla Nginx; encuentra la causa en enlaces a stdout/stderr, descriptores y ejecución de `nginx -t`. Corrige logging y ejecución compatible con Docker/Render; conserva `nginx -t`, el smoke test y los logs de `docker logs`. No cambies backend, frontend, auth, pruebas ni archivos de QA. Ejecuta validaciones estáticas disponibles (Docker no está instalado), documenta el defecto, causa, corrección y evidencia GitHub en `docs/FASE_CICD_02_RENDER.md`, registra esta iteración aquí, y no hagas commit, push ni merge. Al final explica causa, archivos y validaciones.
+
+### Diagnóstico y corrección
+
+- Se reprodujo que `spawnSync` con el stdio predeterminado `pipe` hace que abrir `/dev/stderr` falle con `ENXIO` en el proceso hijo; con `stdio: 'inherit'` la apertura funciona.
+- Nginx sigue `/var/log/nginx/error.log` → `/dev/stderr` durante `nginx -t`; `spawnSync` creaba el pipe incompatible. El proceso Nginx normal ya heredaba los descriptores.
+- Se cambió solo la invocación de `nginx -t` a `stdio: 'inherit'`, se conserva la validación de estado y se propagan fallos de creación del proceso. Los logs siguen dirigidos a stdout/stderr del contenedor.
+
+### Evidencia y validaciones
+
+- Evidencia del defecto: [PR #1](https://github.com/matquittus10/savioProyecto/pull/1), [Actions run 49932326073](https://github.com/matquittus10/savioProyecto/actions/runs/49932326073), commit probado `21f0651`.
+- Reproducción del comportamiento de descriptores mediante Node: con `stdio: 'pipe'`, `open('/dev/stderr')` dio `ENXIO`; con `stdio: 'inherit'`, terminó correctamente.
+- Queda pendiente una nueva ejecución del smoke de imagen en Actions: Docker no está disponible localmente, así que no se afirma que el contenedor corregido ya haya pasado.
+- No se modificaron Dockerfile, plantilla Nginx, backend, frontend, autenticación, pruebas ni configuración de Rodo. No se hizo commit, push ni merge.
