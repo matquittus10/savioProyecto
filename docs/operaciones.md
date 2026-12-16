@@ -50,7 +50,7 @@ Respuesta esperada:
 ```json
 {"status":"ok","database":"connected","timestamp":"2026-12-15T01:16:24.239Z"}
 ```
-*(Nota de honestidad técnica: El smoke test contra `GET /health` fue verificado ejecutando `node backend/src/server.js` localmente con respuesta `200 OK`; la estación de desarrollo no cuenta con Docker Desktop instalado, por lo que la construcción y publicación de contenedores se ejecuta y valida mediante el workflow `.github/workflows/docker.yml` en GitHub Actions).*
+*(Estado de esta etapa: el endpoint `GET /health` existe y su respuesta local fue verificada previamente. El workflow `.github/workflows/ci.yml` ahora construye y levanta los contenedores, comprueba el backend, el proxy Nginx y el frontend, y solo después publica en GHCR. La estación actual no tiene Docker instalado; la ejecución real de contenedores queda pendiente de GitHub Actions.)*
 
 ---
 
@@ -83,7 +83,7 @@ curl -fsS http://localhost:3000/health
 
 Si un despliegue etiquetado como `v1.1.0` falla el smoke test `/health` o introduce una regresión crítica:
 
-1. **Publicación previa de referencia**: El workflow `.github/workflows/docker.yml` publica automáticamente las imágenes inmutables por versión semántica al crear cada tag Git:
+1. **Publicación previa de referencia**: El workflow `.github/workflows/ci.yml` ejecuta los controles y el smoke test antes de publicar las imágenes por versión semántica al crear cada tag Git:
    ```bash
    git tag v1.0.0 && git push origin v1.0.0
    # Imágenes resultantes en GHCR:
@@ -107,3 +107,23 @@ Si un despliegue etiquetado como `v1.1.0` falla el smoke test `/health` o introd
    curl -fsS http://localhost:8080/health
    ```
 5. **Confirmar persistencia de datos**: Al residir SQLite en el volumen `savio_sqlite_data`, el rollback de imágenes no elimina registros escolares. Si `v1.1.0` aplicó una migración destructiva de esquema, restaurar primero el respaldo previo de la Sección 4.2.
+
+---
+
+## 6. Demo en un servicio Render Free (Fase CI/CD 02)
+
+El despliegue opcional en Render utiliza `render.yaml` y el Dockerfile multietapa `docker/render.Dockerfile`. Una sola instancia ejecuta Nginx para el frontend y proxy, y Node/Express para la API. Docker Compose y los Dockerfiles originales de backend/frontend siguen siendo la arquitectura local de dos servicios.
+
+### 6.1 Variables de Render
+
+Configurar `JWT_SECRET` como secreto aleatorio de al menos 32 bytes, `CORS_ORIGIN` con el origen HTTPS del servicio y mantener `NODE_ENV=production`, `COOKIE_SECURE=true` y `DEMO_MOSTRAR_CODIGO=false`. `PORT` lo entrega Render; no fijarlo manualmente. La aplicación usa `/tmp/savio.db` en este servicio.
+
+### 6.2 CI y despliegue
+
+El workflow `.github/workflows/ci.yml` construye y prueba la imagen Render antes de publicar y de solicitar un despliegue. El job de publicación pública requiere `RENDER_DEPLOY_HOOK` y `RENDER_PUBLIC_URL`, solicita el SHA del mismo push a `main` y espera que `/__version`, `/health` y `/` respondan con ese commit antes de marcar exitoso.
+
+Los pasos completos para crear el servicio gratuito, conectar GitHub y configurar el hook/variables están en [`docs/FASE_CICD_02_RENDER.md`](./FASE_CICD_02_RENDER.md).
+
+### 6.3 Pérdida de datos en el plan gratuito
+
+Render Free tiene almacenamiento efímero y no permite discos persistentes. SQLite en `/tmp/savio.db` se puede perder al suspender, reiniciar o redesplegar el servicio. La semilla ficticia se vuelve a cargar cuando la base está vacía. No hay persistencia garantizada ni respaldo operativo; usar esta opción solo para demostración con datos ficticios.

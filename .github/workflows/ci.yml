@@ -1,14 +1,18 @@
-name: CI y Security Gate
+name: CI, smoke test y publicación Docker
 
 on:
   push:
     branches: [main]
+    tags: ['v*.*.*']
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   backend-ci:
-    name: Backend CI (Vitest + Supertest + Security)
+    name: Backend CI (Vitest + Supertest)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -27,7 +31,7 @@ jobs:
       - name: Instalar dependencias backend
         run: npm ci
 
-      - name: Ejecutar pruebas backend (incluye security.test.js)
+      - name: Ejecutar pruebas backend
         run: npm test
 
   frontend-ci:
@@ -57,7 +61,7 @@ jobs:
         run: npm run build
 
   security-gate:
-    name: Security Gate (npm audit + Verificación de Secretos)
+    name: Security Gate (npm audit + verificación de secretos)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout del repositorio
@@ -68,20 +72,40 @@ jobs:
         with:
           node-version: 22
 
-      - name: Verificar que no existan archivos .env versionados
+      - name: Verificar archivos de entorno versionados y secretos en código
+        shell: bash
         run: |
-          ENV_TRACKED=$(git ls-files | grep -E '(^|/)\.env($|\.)' | grep -v '\.env\.example$' || true)
-          if [ -n "$ENV_TRACKED" ]; then
-            echo "ERROR: Archivo .env versionado detectado: $ENV_TRACKED"
-            exit 1
-          fi
+          python3 - <<'PY'
+          import pathlib
+          import re
+          import subprocess
+          import sys
 
-      - name: Verificar ausencia de secretos hardcodeados en código fuente
-        run: |
-          if grep -rnE '(AKIA[0-9A-Z]{16}|BEGIN RSA PRIVATE KEY|ghp_[0-9a-zA-Z]{36})' backend/src frontend/src; then
-            echo "ERROR: Posible secreto hardcodeado detectado."
-            exit 1
-          fi
+          archivos = subprocess.run(
+              ["git", "ls-files", "-z"], check=True, capture_output=True
+          ).stdout.decode().split("\0")
+          entornos = [
+              ruta for ruta in archivos
+              if pathlib.PurePosixPath(ruta).name.startswith(".env")
+              and pathlib.PurePosixPath(ruta).name != ".env.example"
+          ]
+          if entornos:
+              print("ERROR: Archivos de entorno versionados: " + ", ".join(entornos))
+              sys.exit(1)
+
+          patron = re.compile(
+              rb"(AKIA[0-9A-Z]{16}|BEGIN RSA PRIVATE KEY|ghp_[0-9a-zA-Z]{36})"
+          )
+          directorios = (pathlib.Path("backend/src"), pathlib.Path("frontend/src"))
+          hallazgos = [
+              str(ruta) for directorio in directorios for ruta in directorio.rglob("*")
+              if ruta.is_file() and patron.search(ruta.read_bytes())
+          ]
+          if hallazgos:
+              print("ERROR: Posible secreto hardcodeado: " + ", ".join(hallazgos))
+              sys.exit(1)
+          print("Verificación de archivos de entorno y patrones de secretos aprobada.")
+          PY
 
       - name: Auditoría de dependencias Backend (nivel high)
         working-directory: backend
@@ -90,3 +114,312 @@ jobs:
       - name: Auditoría de dependencias Frontend (nivel high)
         working-directory: frontend
         run: npm ci && npm audit --audit-level=high
+
+  container-smoke:
+    name: Smoke test Docker Compose (backend + Nginx)
+    runs-on: ubuntu-latest
+    env:
+      IMAGE_TAG: ${{ github.sha }}
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v4
+
+      - name: Generar configuración efímera para datos ficticios
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'NODE_ENV=production\nPORT=3000\nJWT_EXPIRES_IN=30m\nDB_PATH=/app/data/savio.db\nCORS_ORIGIN=http://localhost:8080\nCOOKIE_SECURE=false\nDEMO_MOSTRAR_CODIGO=false\n' > .env
+          printf 'JWT_SECRET=%s\n' "$(openssl rand -hex 32)" >> .env
+
+      - name: Construir y levantar los dos contenedores
+        run: docker compose up --build --detach
+
+      - name: Verificar backend, proxy Nginx y aplicación frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          INTENTOS_MAXIMOS=30
+          ESPERA_SEGUNDOS=2
+
+          esperar_http_200() {
+            local url="$1"
+            local intento
+            for ((intento = 1; intento <= INTENTOS_MAXIMOS; intento++)); do
+              if curl --fail --silent --show-error "$url" --output /dev/null; then
+                return 0
+              fi
+              sleep "$ESPERA_SEGUNDOS"
+            done
+            echo "ERROR: No se obtuvo HTTP 200 desde $url"
+            return 1
+          }
+
+          esperar_http_200 http://localhost:3000/health
+          curl --fail --silent --show-error http://localhost:3000/health \
+            | node -e "let cuerpo=''; process.stdin.on('data', dato => cuerpo += dato); process.stdin.on('end', () => { const salud=JSON.parse(cuerpo); if (salud.status !== 'ok' || salud.database !== 'connected') process.exit(1); });"
+
+          esperar_http_200 http://localhost:8080/health
+          curl --fail --silent --show-error http://localhost:8080/ \
+            --output /tmp/savio-frontend.html
+          grep -q '<div id="app"></div>' /tmp/savio-frontend.html
+
+          TIPO_MONTURA="$(docker inspect --format '{{ range .Mounts }}{{ if eq .Destination "/app/data" }}{{ .Type }}{{ end }}{{ end }}' savio-backend)"
+          if [ "$TIPO_MONTURA" != "volume" ]; then
+            echo "ERROR: SQLite no está montada en un volumen Docker nombrado."
+            exit 1
+          fi
+
+      - name: Limpiar contenedores y datos efímeros
+        if: always()
+        run: docker compose down --volumes --remove-orphans
+
+      - name: Eliminar el secreto efímero del runner
+        if: always()
+        run: rm -f .env
+
+  render-image-smoke:
+    name: Build y smoke test de imagen única para Render
+    needs:
+      - backend-ci
+      - frontend-ci
+      - security-gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout del commit validado
+        uses: actions/checkout@v4
+
+      - name: Crear JWT efímero para la prueba del contenedor
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          printf 'NODE_ENV=production\nPORT=10000\nDB_PATH=/tmp/savio-render-smoke.db\nJWT_EXPIRES_IN=30m\nCOOKIE_SECURE=true\nDEMO_MOSTRAR_CODIGO=false\nCORS_ORIGIN=http://localhost:10000\nRENDER_GIT_COMMIT=%s\nJWT_SECRET=%s\n' \
+            "$GITHUB_SHA" "$(openssl rand -hex 32)" > "$RUNNER_TEMP/render-smoke.env"
+
+      - name: Construir imagen multietapa de Render
+        run: docker build --file docker/render.Dockerfile --tag savioproyecto-render:${GITHUB_SHA} --build-arg VITE_API_URL=/api .
+
+      - name: Levantar imagen de Render
+        run: docker run --detach --name savio-render-smoke --publish 10000:10000 --env-file "$RUNNER_TEMP/render-smoke.env" savioproyecto-render:${GITHUB_SHA}
+
+      - name: Verificar versión, salud, API, SPA y recursos PWA
+        shell: bash
+        run: |
+          set -euo pipefail
+          INTENTOS_MAXIMOS=30
+          ESPERA_SEGUNDOS=2
+          for ((intento = 1; intento <= INTENTOS_MAXIMOS; intento++)); do
+            if curl --fail --silent http://localhost:10000/health --output /dev/null; then
+              break
+            fi
+            if [ "$intento" -eq "$INTENTOS_MAXIMOS" ]; then
+              echo "ERROR: La imagen de Render no respondió en /health."
+              exit 1
+            fi
+            sleep "$ESPERA_SEGUNDOS"
+          done
+
+          curl --fail --silent http://localhost:10000/health \
+            | node -e "let cuerpo=''; process.stdin.on('data', dato => cuerpo += dato); process.stdin.on('end', () => { const salud=JSON.parse(cuerpo); if (salud.status !== 'ok' || salud.database !== 'connected') process.exit(1); });"
+
+          VERSION="$(curl --fail --silent http://localhost:10000/__version)"
+          if [ "$VERSION" != "$GITHUB_SHA" ]; then
+            echo "ERROR: La imagen no informa el SHA probado."
+            exit 1
+          fi
+
+          curl --fail --silent http://localhost:10000/ --output "$RUNNER_TEMP/render-index.html"
+          grep -q '<div id="app"></div>' "$RUNNER_TEMP/render-index.html"
+          curl --fail --silent http://localhost:10000/sw.js | grep -q 'savio-pwa-v1'
+          curl --fail --silent http://localhost:10000/manifest.webmanifest --output /dev/null
+          curl --fail --silent http://localhost:10000/ruta-smoke --output "$RUNNER_TEMP/render-spa.html"
+          grep -q '<div id="app"></div>' "$RUNNER_TEMP/render-spa.html"
+
+          ESTADO_API="$(curl --silent --output "$RUNNER_TEMP/render-api-404.json" --write-out '%{http_code}' http://localhost:10000/api/ruta-inexistente-ci)"
+          if [ "$ESTADO_API" != "404" ]; then
+            echo "ERROR: La API inexistente respondió HTTP $ESTADO_API; se esperaba 404."
+            exit 1
+          fi
+          node -e "const fs=require('node:fs'); const respuesta=JSON.parse(fs.readFileSync(process.argv[1], 'utf8')); if (respuesta.codigo !== 'NO_ENCONTRADO') process.exit(1);" "$RUNNER_TEMP/render-api-404.json"
+
+          curl --fail --silent --show-error --dump-header "$RUNNER_TEMP/render-login-headers.txt" \
+            --output /dev/null --header 'Content-Type: application/json' \
+            --data '{"usuario":"eduardo.salinas","password":"Savio2026!"}' \
+            http://localhost:10000/api/auth/login
+          node -e "const fs=require('node:fs'); const h=fs.readFileSync(process.argv[1], 'utf8'); const c=h.split(/\r?\n/).find(l => /^set-cookie:\s*savio_token=/i.test(l)); if (!c || !/httponly/i.test(c) || !/secure/i.test(c) || !/samesite=lax/i.test(c)) process.exit(1);" "$RUNNER_TEMP/render-login-headers.txt"
+
+      - name: Mostrar logs si falla el smoke test
+        if: failure()
+        run: |
+          if docker container inspect savio-render-smoke >/dev/null 2>&1; then
+            docker logs savio-render-smoke
+          fi
+
+      - name: Eliminar contenedor y JWT temporal
+        if: always()
+        run: |
+          if docker container inspect savio-render-smoke >/dev/null 2>&1; then
+            docker rm --force savio-render-smoke
+          fi
+          rm -f "$RUNNER_TEMP/render-smoke.env"
+
+  publish-images:
+    name: Publicar imágenes backend y frontend en GHCR
+    if: >-
+      github.event_name != 'pull_request' &&
+      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    needs:
+      - backend-ci
+      - frontend-ci
+      - security-gate
+      - container-smoke
+      - render-image-smoke
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        service:
+          - name: backend
+            dockerfile: docker/backend.Dockerfile
+          - name: frontend
+            dockerfile: docker/frontend.Dockerfile
+    steps:
+      - name: Checkout del mismo commit validado
+        uses: actions/checkout@v4
+
+      - name: Configurar Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Iniciar sesión en GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extraer metadatos y etiquetas
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}-${{ matrix.service.name }}
+          tags: |
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,format=long,prefix=sha-
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Construir y publicar imagen ${{ matrix.service.name }}
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.service.dockerfile }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+  deploy-render:
+    name: Solicitar y verificar despliegue Render
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs:
+      - backend-ci
+      - frontend-ci
+      - security-gate
+      - container-smoke
+      - render-image-smoke
+      - publish-images
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+      RENDER_PUBLIC_URL: ${{ vars.RENDER_PUBLIC_URL }}
+    steps:
+      - name: Solicitar despliegue del SHA validado
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$RENDER_DEPLOY_HOOK" ]; then
+            echo "ERROR: Falta el secreto RENDER_DEPLOY_HOOK."
+            exit 1
+          fi
+          if [ -z "$RENDER_PUBLIC_URL" ]; then
+            echo "ERROR: Falta la variable RENDER_PUBLIC_URL."
+            exit 1
+          fi
+          case "$RENDER_PUBLIC_URL" in
+            https://*) ;;
+            *) echo "ERROR: RENDER_PUBLIC_URL debe usar HTTPS."; exit 1 ;;
+          esac
+
+          RESPUESTA="$RUNNER_TEMP/render-deploy-response.json"
+          if ! HTTP="$(curl --silent --output "$RESPUESTA" --write-out '%{http_code}' \
+            --connect-timeout 20 --max-time 60 --get "$RENDER_DEPLOY_HOOK" \
+            --data-urlencode "ref=$GITHUB_SHA")"; then
+            echo "ERROR: No se pudo contactar el deploy hook de Render."
+            exit 1
+          fi
+
+          case "$HTTP" in
+            200)
+              DEPLOY_ID="$(node -e "const r=require(process.argv[1]); if (!r.deploy || !r.deploy.id) process.exit(1); process.stdout.write(r.deploy.id);" "$RESPUESTA")"
+              echo "Render aceptó la solicitud de despliegue $DEPLOY_ID; falta verificarla públicamente."
+              ;;
+            202)
+              echo "Render dejó la solicitud en cola; se esperará que el SHA exacto quede accesible."
+              ;;
+            *)
+              echo "ERROR: Render rechazó el deploy hook con HTTP $HTTP."
+              exit 1
+              ;;
+          esac
+
+      - name: Esperar y verificar el despliegue público del mismo SHA
+        shell: bash
+        run: |
+          set -euo pipefail
+          URL_BASE="${RENDER_PUBLIC_URL%/}"
+          TIMEOUT_SEGUNDOS=1200
+          INTERVALO_SEGUNDOS=15
+          TIEMPO_ESPERADO=0
+          VERSION_FILE="$RUNNER_TEMP/render-public-version.txt"
+          SALUD_FILE="$RUNNER_TEMP/render-public-health.json"
+          INDEX_FILE="$RUNNER_TEMP/render-public-index.html"
+          VERSION_FINAL="sin respuesta"
+
+          obtener_estado_http() {
+            local destino="$1"
+            local url="$2"
+            local estado
+            if estado="$(curl --silent --output "$destino" --write-out '%{http_code}' \
+              --connect-timeout 10 --max-time 20 "$url")"; then
+              printf '%s' "$estado"
+            else
+              printf '000'
+            fi
+          }
+
+          while [ "$TIEMPO_ESPERADO" -lt "$TIMEOUT_SEGUNDOS" ]; do
+            ESTADO_VERSION="$(obtener_estado_http "$VERSION_FILE" "$URL_BASE/__version?run=$GITHUB_RUN_ID")"
+            ESTADO_SALUD="$(obtener_estado_http "$SALUD_FILE" "$URL_BASE/health")"
+            ESTADO_FRONTEND="$(obtener_estado_http "$INDEX_FILE" "$URL_BASE/")"
+
+            if [ "$ESTADO_VERSION" = "200" ]; then
+              VERSION_FINAL="$(tr -d '\r\n' < "$VERSION_FILE")"
+            fi
+            if [ "$ESTADO_VERSION" = "200" ] && [ "$VERSION_FINAL" = "$GITHUB_SHA" \
+              ] && [ "$ESTADO_SALUD" = "200" ] && [ "$ESTADO_FRONTEND" = "200" ] \
+              && node -e "const fs=require('node:fs'); const s=JSON.parse(fs.readFileSync(process.argv[1], 'utf8')); if (s.status !== 'ok' || s.database !== 'connected') process.exit(1);" "$SALUD_FILE" \
+              && grep -q '<div id="app"></div>' "$INDEX_FILE"; then
+              echo "Smoke test público aprobado para el SHA $GITHUB_SHA."
+              exit 0
+            fi
+
+            sleep "$INTERVALO_SEGUNDOS"
+            TIEMPO_ESPERADO=$((TIEMPO_ESPERADO + INTERVALO_SEGUNDOS))
+          done
+
+          echo "ERROR: Render no sirvió el SHA aprobado con salud y frontend válidos dentro de ${TIMEOUT_SEGUNDOS}s. Último SHA observado: $VERSION_FINAL"
+          exit 1
