@@ -92,6 +92,9 @@
               <p v-if="codigoDemoVisible" class="login-demo-code">
                 Código de demostración: <strong>{{ codigoDemoVisible }}</strong>
               </p>
+              <p v-else class="login-field-hint">
+                Por seguridad, esta instancia no muestra el código en pantalla. Si el envío real por celular aún no está conectado en este entorno de prueba, solicita un entorno de demostración o usa el acceso institucional.
+              </p>
             </div>
 
             <div class="login-actions">
@@ -172,6 +175,9 @@
             <template v-if="pasoRec === 2">
               <p v-if="recCodigoDemo" class="login-demo-code">
                 Código de recuperación de demostración: <strong>{{ recCodigoDemo }}</strong>
+              </p>
+              <p v-else class="login-field-hint">
+                Por seguridad, esta instancia no muestra el código de recuperación en pantalla. Si el envío real por celular aún no está habilitado, coordina con Secretaría.
               </p>
               <div class="login-field">
                 <label for="rec-codigo">Código de 6 números enviado a tu celular</label>
@@ -274,6 +280,8 @@ function extraerError(err) {
 async function pedirCodigo() {
   enviando.value = true;
   errorMsg.value = '';
+  codigoSeis.value = '';
+  codigoDemoVisible.value = '';
   try {
     const data = await auth.solicitarCodigoFamilia(identificadorFamilia.value, 'login');
     pasoFamilia.value = 2;
@@ -331,6 +339,8 @@ async function ingresarSso() {
 async function pedirCodigoRecuperacion() {
   enviando.value = true;
   errorMsg.value = '';
+  recCodigo.value = '';
+  recCodigoDemo.value = '';
   try {
     const data = await auth.solicitarCodigoFamilia(recIdentificador.value, 'recuperacion');
     pasoRec.value = 2;
