@@ -121,7 +121,24 @@ function iniciarSesionSsoM365({ correoInstitucional }) {
   return { token, usuario: mapearPerfilPublico(cuenta) };
 }
 
+function exigirRecuperacionAutorizada(cuenta, recurso) {
+  if (cuenta.es_demo) return;
+
+  auditModel.registrarAuditoria({
+    usuarioId: cuenta.id,
+    rol: cuenta.rol,
+    accion: 'RECUPERACION_AUTONOMA',
+    recurso,
+    resultado: 'FALLIDO',
+    detalle: 'Cuenta fuera de la demostración académica'
+  });
+  throw new AppError('La recuperación simulada no está disponible para esta cuenta.', 403, 'RECUPERACION_NO_PERMITIDA');
+}
+
 function solicitarCodigoAcceso({ identificador, proposito = 'login' }) {
+  if (!['login', 'recuperacion'].includes(proposito)) {
+    throw new AppError('Selecciona ingreso o recuperación de acceso.', 400, 'PROPOSITO_INVALIDO');
+  }
   const idLimpio = sanitizarTexto(identificador, 60);
   if (!idLimpio) {
     throw new AppError('Ingresa tu número de carnet (CI) o número de celular registrado.', 400, 'IDENTIFICADOR_REQUERIDO');
@@ -144,6 +161,10 @@ function solicitarCodigoAcceso({ identificador, proposito = 'login' }) {
     );
   }
 
+  if (proposito === 'recuperacion') {
+    exigirRecuperacionAutorizada(cuenta, '/api/auth/codigo/solicitar');
+  }
+
   const codigo = generarCodigoNumericoSeisDigitos();
   const expiraEn = new Date(Date.now() + AUTH_CONFIG.CODIGO_EXPIRACION_SEGUNDOS * 1000).toISOString();
   usuarioModel.guardarCodigoAcceso(cuenta.id, codigo, proposito, expiraEn);
@@ -157,11 +178,12 @@ function solicitarCodigoAcceso({ identificador, proposito = 'login' }) {
   });
 
   const respuesta = {
-    mensaje: 'Enviamos un código de 6 números a tu celular registrado.',
+    mensaje: 'Se generó un código de 6 números para esta cuenta.',
     expiraEnSegundos: AUTH_CONFIG.CODIGO_EXPIRACION_SEGUNDOS
   };
 
-  const mostrarCodigoDemo = process.env.DEMO_MOSTRAR_CODIGO !== 'false' && process.env.NODE_ENV !== 'production';
+  const mostrarCodigoDemo = process.env.DEMO_MOSTRAR_CODIGO === 'true'
+    && proposito === 'login' && cuenta.rol === ROLES.APODERADO && cuenta.es_demo;
   if (mostrarCodigoDemo) {
     respuesta.codigoDemo = codigo;
   }
@@ -174,7 +196,7 @@ function verificarCodigoAcceso({ identificador, codigo }) {
   const codigoLimpio = sanitizarTexto(codigo, 10);
 
   if (!idLimpio || !/^\d{6}$/.test(codigoLimpio)) {
-    throw new AppError('Ingresa tu CI/celular y el código de 6 números enviado a tu celular.', 400, 'CODIGO_INVALIDO');
+    throw new AppError('Ingresa tu CI o celular y el código de 6 números.', 400, 'CODIGO_INVALIDO');
   }
 
   const cuenta = usuarioModel.buscarPorCiOTelefono(idLimpio);
@@ -241,6 +263,7 @@ function recuperarAccesoAutonomo({ identificador, codigo, nuevaPassword }) {
     throw new AppError('No se pudo verificar la cuenta indicada.', 404, 'CUENTA_NO_ENCONTRADA');
   }
 
+  exigirRecuperacionAutorizada(cuenta, '/api/auth/recuperar');
   const registroCodigo = usuarioModel.obtenerCodigoValido(cuenta.id, codigoLimpio, 'recuperacion');
   if (!registroCodigo || new Date(registroCodigo.expira_en).getTime() < Date.now()) {
     throw new AppError('El código de recuperación es inválido o expiró.', 401, 'CODIGO_RECUPERACION_INVALIDO');

@@ -125,6 +125,13 @@ function poblarBaseDeDatos(dbParam) {
       0
     ).lastInsertRowid;
 
+    // Solo las tres familias del selector y la docente de la prueba de recuperación.
+    // Nunca reconstruir la lista a partir de identificadores de una base ya poblada.
+    db.prepare(`
+      INSERT INTO cuentas_demo (usuario_id, rol, ci, telefono, usuario)
+      SELECT id, rol, ci, telefono, usuario FROM usuarios WHERE id IN (?, ?, ?, ?)
+    `).run(patriciaId, robertoId, rosaMariaId, docenteMarthaId);
+
     // Usuarios de estudiantes (100% ficticios - Ley 548)
     const usrAnaId = insertarUsuario.run(
       'Ana Quispe Arce',
