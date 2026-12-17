@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: savioproyecto-render
+    runtime: docker
+    plan: free
+    branch: main
+    dockerfilePath: ./docker/render.Dockerfile
+    dockerContext: .
+    autoDeployTrigger: 'off'
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        sync: false
+      - key: JWT_EXPIRES_IN
+        value: 30m
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: DEMO_MOSTRAR_CODIGO
+        value: "false"
+      - key: DB_PATH
+        value: /tmp/savio.db
+      - key: CORS_ORIGIN
+        sync: false

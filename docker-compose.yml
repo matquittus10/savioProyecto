@@ -10,13 +10,18 @@ services:
       - .env
     environment:
       NODE_ENV: ${NODE_ENV:-production}
-      PORT: ${PORT:-3000}
+      PORT: "3000"
+      BACKEND_HOST: "0.0.0.0"
+      TRUSTED_PROXY_IP: &ip_nginx "172.28.0.10"
+      DISABLE_RATE_LIMIT: "false"
       DB_PATH: /app/data/savio.db
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080}
     volumes:
       - savio_sqlite_data:/app/data
     ports:
-      - "${PORT:-3000}:3000"
+      - "127.0.0.1:${PORT:-3000}:3000"
+    networks:
+      - savio
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 30s
@@ -37,6 +42,16 @@ services:
         condition: service_healthy
     ports:
       - "8080:80"
+    networks:
+      savio:
+        ipv4_address: *ip_nginx
+
+networks:
+  savio:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24
 
 volumes:
   savio_sqlite_data:

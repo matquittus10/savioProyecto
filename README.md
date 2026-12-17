@@ -6,7 +6,7 @@ MVP web progresivo (PWA) liviano, inclusivo y seguro para el **Nivel Secundario 
 - **Backend**: Node.js + Express + SQLite (`better-sqlite3`) con arquitectura estricta por capas (`db/`, `models/`, `services/`, `controllers/`, `routes/`, `middleware/`, `utils/`).
 - **Frontend**: Vue 3 + Vite + Pinia + Vue Router + Axios (PWA móvil-first, bundle productivo ~83 KB gzipped, WCAG AA, 100 % español).
 - **Pruebas**: Vitest + Supertest (`backend/tests/` incluyendo `security.test.js` y `frontend/tests/`).
-- **Despliegue y CI/CD**: Docker + Docker Compose + GitHub Actions (`.github/workflows/ci.yml` y `.github/workflows/docker.yml`).
+- **Despliegue y CI/CD**: Docker + Docker Compose + GitHub Actions (`.github/workflows/ci.yml`, con validación, smoke test y publicación condicionada en GHCR).
 
 ## Módulos Implementados (V1 — RF-01 a RF-10 + IT-01 a IT-06)
 - **M1 — Acceso Inclusivo**: Familias sin correo obligatorio (CI o celular + *"Código de 6 números enviado a tu celular"*), acceso institucional + SSO Microsoft 365 simulado, recuperación autónoma y cookies `HttpOnly` con revocación.

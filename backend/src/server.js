@@ -12,6 +12,6 @@ poblarBaseDeDatos();
 
 const app = crearApp();
 
-app.listen(PUERTO, () => {
+app.listen({ port: PUERTO, host: process.env.BACKEND_HOST }, () => {
   console.log(`API Plataforma Educativa IDS activa en http://localhost:${PUERTO}`);
 });
