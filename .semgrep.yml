@@ -1,0 +1,44 @@
+rules:
+  - id: savio-hardcoded-jwt-fallback
+    patterns:
+      - pattern-either:
+          - pattern: process.env.JWT_SECRET || "..."
+          - pattern: process.env.JWT_SECRET ?? "..."
+    message: "No usar secreto JWT_SECRET de respaldo hardcodeado en produccion (HU-090 / RNF-04)."
+    languages: [javascript]
+    severity: ERROR
+
+  - id: savio-sql-concatenation
+    patterns:
+      - pattern-either:
+          - pattern: $DB.prepare($A + $B)
+          - pattern: $DB.exec($A + $B)
+    message: "Posible inyeccion SQL por concatenacion: usar consultas parametrizadas con placeholders (?)."
+    languages: [javascript]
+    severity: ERROR
+
+  - id: savio-vue-v-html-xss
+    pattern-regex: "v-html\\s*="
+    message: "Evitar v-html en componentes Vue por riesgo de XSS."
+    languages: [generic]
+    paths:
+      include:
+        - "frontend/src/**"
+    severity: ERROR
+
+  - id: savio-insecure-cookie
+    patterns:
+      - pattern-either:
+          - pattern: res.cookie($NAME, $VALUE, { ..., httpOnly: false, ... })
+          - pattern: res.cookie($NAME, $VALUE, { ..., secure: false, ... })
+    message: "Las cookies de sesion deben ser HttpOnly y Secure en produccion."
+    languages: [javascript]
+    severity: ERROR
+
+  - id: savio-permissive-trust-proxy
+    pattern-either:
+      - pattern: $APP.set('trust proxy', true)
+      - pattern: $APP.set("trust proxy", true)
+    message: "No habilitar trust proxy de forma permisiva; restringirlo a proxies confiables."
+    languages: [javascript]
+    severity: ERROR
