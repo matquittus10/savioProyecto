@@ -6,7 +6,56 @@ const { inicializarBaseDeDatos, cerrarDb } = require('../src/db/connection');
 const { poblarBaseDeDatos } = require('../src/db/seed');
 const { crearApp } = require('../src/app');
 const { obtenerSecretoJwt } = require('../src/middleware/authMiddleware');
+const { RATE_LIMIT_CONFIG } = require('../src/utils/constantes');
 const auditModel = require('../src/models/auditModel');
+
+const IP_LOCAL = '127.0.0.1';
+const IP_NGINX_COMPOSE = '172.28.0.10';
+const IP_CLIENTE = '192.0.2.31';
+
+// Observa Express al terminar la petición sin exponer una ruta de diagnóstico.
+async function observarOrigen(app, cabeceras, ipSocket, ruta = '/api/auth/me') {
+  let origen;
+  await request((req, res) => {
+    if (ipSocket) {
+      Object.defineProperty(req.socket, 'remoteAddress', { value: ipSocket });
+    }
+    res.once('finish', () => {
+      origen = { ip: req.ip, ips: req.ips, protocolo: req.protocol, host: req.hostname };
+    });
+    app(req, res);
+  }).get(ruta).set('Host', 'savio.test').set(cabeceras);
+  return origen;
+}
+
+function cabecerasCliente(ip) {
+  return {
+    'X-Forwarded-For': ip,
+    'X-Real-IP': ip,
+    'X-Forwarded-Host': 'otro.test',
+    'X-Forwarded-Proto': 'https',
+    Forwarded: `for=${ip}`
+  };
+}
+
+async function verificarLimite(app, ipTrasNginx) {
+  vi.stubEnv('DISABLE_RATE_LIMIT', 'false');
+  const maximo = RATE_LIMIT_CONFIG.AUTH_MAX_ATTEMPTS;
+  for (let intento = 1; intento <= maximo + 1; intento += 1) {
+    const cabeceras = cabecerasCliente(`198.51.100.${intento}`);
+    if (ipTrasNginx) {
+      // Simula las dos directivas de Nginx en /api/.
+      cabeceras['X-Real-IP'] = ipTrasNginx;
+      cabeceras['X-Forwarded-For'] += `, ${ipTrasNginx}`;
+    }
+    const respuesta = await request(app).post('/api/auth/login')
+      .set(cabeceras).send({ usuario: 'no.existe', password: 'mal' });
+    expect(respuesta.status).toBe(intento <= maximo ? 401 : 429);
+    if (intento > maximo) {
+      expect(respuesta.body.codigo).toBe('LIMITE_INTENTOS_EXCEDIDO');
+    }
+  }
+}
 
 async function loginInstitucional(app, usuario) {
   const res = await request(app).post('/api/auth/login').send({ usuario, password: 'Savio2026!' });
@@ -23,7 +72,8 @@ describe('Suite de Seguridad AppSec (OWASP API Top 10 y Ley N.° 548)', () => {
   let app;
 
   beforeEach(() => {
-    process.env.DISABLE_RATE_LIMIT = 'true';
+    vi.stubEnv('TRUSTED_PROXY_IP', undefined);
+    vi.stubEnv('DISABLE_RATE_LIMIT', 'true');
     process.env.DEMO_MOSTRAR_CODIGO = 'true';
     inicializarBaseDeDatos(':memory:');
     poblarBaseDeDatos();
@@ -31,6 +81,7 @@ describe('Suite de Seguridad AppSec (OWASP API Top 10 y Ley N.° 548)', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     cerrarDb();
   });
 
@@ -125,20 +176,69 @@ describe('Suite de Seguridad AppSec (OWASP API Top 10 y Ley N.° 548)', () => {
     expect(cookieHeader).toContain('HttpOnly');
     expect(cookieHeader).toContain('SameSite=Lax');
 
-    // Probar rate limiting habilitado en una instancia dedicada
-    process.env.DISABLE_RATE_LIMIT = 'false';
-    const appConLimite = crearApp();
-    let ultimoStatus = 200;
-    for (let i = 0; i < 27; i += 1) {
-      const r = await request(appConLimite)
-        .post('/api/auth/login')
-        .send({ usuario: 'no.existe', password: 'mal' });
-      ultimoStatus = r.status;
-      if (ultimoStatus === 429) {
-        break;
-      }
+    await verificarLimite(app);
+  });
+
+  it('SE-05: el acceso directo local ignora las cabeceras reenviadas', async () => {
+    const esperado = { ip: IP_LOCAL, ips: [], protocolo: 'http', host: 'savio.test' };
+    expect(await observarOrigen(app, {})).toEqual(esperado);
+    expect(await observarOrigen(app, cabecerasCliente(IP_CLIENTE))).toEqual(esperado);
+  });
+
+  it('SE-05: solo la IP de Nginx configurada en Compose puede identificar al cliente', async () => {
+    vi.stubEnv('TRUSTED_PROXY_IP', IP_NGINX_COMPOSE);
+    const conProxy = crearApp();
+    const cabeceras = cabecerasCliente(IP_CLIENTE);
+    cabeceras['X-Forwarded-For'] = `203.0.113.8, ${IP_CLIENTE}`;
+    const directo = await observarOrigen(conProxy, cabeceras, '172.28.0.11');
+    expect(directo).toMatchObject({ ip: '172.28.0.11', ips: [] });
+    const nginx = await observarOrigen(conProxy, cabeceras, `::ffff:${IP_NGINX_COMPOSE}`);
+    expect(nginx).toEqual({ ip: IP_CLIENTE, ips: [IP_CLIENTE], protocolo: 'http', host: 'savio.test' });
+  });
+
+  it('SE-05: Nginx local en Render solo acredita su par, sin inferir saltos externos', async () => {
+    vi.stubEnv('TRUSTED_PROXY_IP', IP_LOCAL);
+    const conProxy = crearApp();
+    const parExterno = '2001:db8::9';
+    const cabeceras = { 'X-Real-IP': parExterno };
+    for (const cadena of [parExterno, `${IP_CLIENTE}, ${parExterno}`, `203.0.113.8, ${IP_CLIENTE}, ${parExterno}`]) {
+      cabeceras['X-Forwarded-For'] = cadena;
+      expect(await observarOrigen(conProxy, cabeceras)).toMatchObject({ ip: parExterno, ips: [parExterno] });
     }
-    expect(ultimoStatus).toBe(429);
-    process.env.DISABLE_RATE_LIMIT = 'true';
+    expect(await observarOrigen(conProxy, cabeceras, IP_LOCAL, '/health')).toMatchObject({ ip: IP_LOCAL, ips: [] });
+  });
+
+  it('SE-05: si falta una IP válida y única de Nginx se conserva la del socket', async () => {
+    vi.stubEnv('TRUSTED_PROXY_IP', IP_LOCAL);
+    const conProxy = crearApp();
+    const cabeceras = { 'X-Forwarded-For': IP_CLIENTE };
+    for (const ip of [undefined, 'desconocida', '192.0.2.1:1234', '192.0.2.1, 192.0.2.2', 'fe80::1%eth0']) {
+      if (ip) cabeceras['X-Real-IP'] = ip;
+      expect(await observarOrigen(conProxy, cabeceras)).toMatchObject({ ip: IP_LOCAL, ips: [] });
+    }
+  });
+
+  it('SE-05: rechaza una red completa como identidad de Nginx', () => {
+    vi.stubEnv('TRUSTED_PROXY_IP', '172.28.0.0/16');
+    expect(() => crearApp()).toThrow('TRUSTED_PROXY_IP');
+  });
+
+  it('SE-05: cambiar cabeceras ante Nginx no renueva el cupo y otra IP conserva el suyo', async () => {
+    vi.stubEnv('TRUSTED_PROXY_IP', IP_LOCAL);
+    const conProxy = crearApp();
+    await verificarLimite(conProxy, IP_CLIENTE);
+    const otraIp = await request(conProxy).post('/api/auth/login')
+      .set('X-Real-IP', '192.0.2.32').send({ usuario: 'no.existe', password: 'mal' });
+    expect(otraIp.status).toBe(401);
+    expect(Number(otraIp.headers['ratelimit-remaining'])).toBe(RATE_LIMIT_CONFIG.AUTH_MAX_ATTEMPTS - 1);
+  });
+
+  it('SE-06: rechaza autenticación si falta JWT_SECRET', () => {
+    const secretoOriginal = process.env.JWT_SECRET;
+    delete process.env.JWT_SECRET;
+
+    expect(() => obtenerSecretoJwt()).toThrow('JWT_SECRET debe estar configurado');
+
+    process.env.JWT_SECRET = secretoOriginal;
   });
 });

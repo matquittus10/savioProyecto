@@ -6,7 +6,11 @@ const auditModel = require('../models/auditModel');
 const { AUTH_CONFIG } = require('../utils/constantes');
 
 function obtenerSecretoJwt() {
-  return process.env.JWT_SECRET || 'savio_desarrollo_local_cambiar_en_produccion_32chars';
+  const secretoJwt = process.env.JWT_SECRET;
+  if (!secretoJwt) {
+    throw new Error('JWT_SECRET debe estar configurado para iniciar la autenticacion.');
+  }
+  return secretoJwt;
 }
 
 function extraerToken(req) {
@@ -54,7 +58,7 @@ function autenticar(req, res, next) {
       jti: payload.jti
     };
     return next();
-  } catch (err) {
+  } catch (_err) {
     return res.status(401).json({
       error: 'Tu sesión expiró o el token es inválido. Ingresa nuevamente.',
       codigo: 'TOKEN_INVALIDO'
