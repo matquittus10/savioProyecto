@@ -29,8 +29,8 @@ rules:
   - id: savio-insecure-cookie
     patterns:
       - pattern-either:
-          - pattern: res.cookie($NAME, $VALUE, { ..., httpOnly: false, ... })
-          - pattern: res.cookie($NAME, $VALUE, { ..., secure: false, ... })
+          - pattern: 'res.cookie($NAME, $VALUE, { ..., httpOnly: false, ... })'
+          - pattern: 'res.cookie($NAME, $VALUE, { ..., secure: false, ... })'
     message: "Las cookies de sesion deben ser HttpOnly y Secure en produccion."
     languages: [javascript]
     severity: ERROR

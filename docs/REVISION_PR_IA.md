@@ -6,12 +6,60 @@
 - Rama: feat/quality-security
 - Base: main (e8a55f4)
 - Commits revisados: d5e9907, 9fb4008
-- PR: pendiente de apertura
+- PR: [#2](https://github.com/matquittus10/savioProyecto/pull/2)
 - Revisor: revisión asistida por IA, pendiente de decisión humana de Rodolfo Vargas
 - Alcance: lint, cobertura, Semgrep, JWT, trust proxy, rate limiting, pruebas y compatibilidad de despliegue.
 - No se modificaron CI/CD, Docker, Dockerfiles, Compose, Render ni Nginx.
 
-## Validaciones reales
+## Seguimiento técnico del PR #2
+
+Revisión local sobre `3a01f0b` en `feat/quality-security`. Se consultaron los seis archivos de despliegue de `origin/feat/ci-cd-deployment` en `7cab652` mediante `git show`. Las secciones de la revisión inicial se conservan como antecedente. El estado técnico actual es el siguiente.
+
+| Hallazgo | Estado | Evidencia y alcance |
+|---|---|---|
+| REV-01 · Alta | Corregido en Express | Se eliminó la confianza en dos saltos. Por defecto se usa la IP del socket. Solo un Nginx configurado por IP exacta puede aportar una dirección en `/api/`. Queda pendiente verificar qué dirección recibe Nginx en Render. |
+| REV-02 · Media | Corregida la manipulación por cabeceras en los escenarios probados | El limitador conserva `req.ip`, 25 intentos por 15 minutos y las rutas actuales. El intento 26 devuelve `429` aunque cambien las cabeceras. El aislamiento por cliente en producción depende de que el proxy identifique al cliente. |
+| REV-03 · Baja | Advertencias no bloqueantes por decisión de alcance | Se mantienen los scripts y las reglas actuales. ESLint sigue fallando ante errores. Queda visible una advertencia de `no-unused-vars` por `vi` en `frontend/tests/DashboardComponents.test.js:1`. La política de advertencias queda para decisión del equipo. |
+
+### Origen de la IP
+
+El acceso directo y las rutas con proxy tienen longitudes distintas. Con dos saltos fijos, Express podía llegar a una posición de `X-Forwarded-For` controlada por el cliente. El limitador heredaba esa dirección como clave. La [guía de Express sobre proxies](https://expressjs.com/en/guide/behind-proxies/) describe el riesgo de las rutas de distinta longitud.
+
+`backend/src/middleware/proxyMiddleware.js` se ejecuta antes de las rutas. Descarta la cadena recibida, `Forwarded`, `X-Forwarded-Host` y `X-Forwarded-Proto`. Para `/api/`, ambos Nginx consultados sobrescriben `X-Real-IP` con `$remote_addr`. Solo si la conexión procede de `TRUSTED_PROXY_IP` y ese valor es una IP válida y única, el middleware genera un nuevo `X-Forwarded-For` de una sola IP. Elimina también el `X-Real-IP` original. En `/health` se conserva el socket porque esas ubicaciones no sobrescriben `X-Real-IP`. El atributo `Secure` de la cookie sigue dependiendo de la configuración de producción.
+
+| Entorno | Trayecto observado en la configuración | Consecuencia |
+|---|---|---|
+| Desarrollo | Cliente → Express en 3000, o cliente → Vite en 5173 → Express | Dejar `TRUSTED_PROXY_IP` sin definir. Incluso en loopback se ignoran las cabeceras. Las solicitudes por Vite pueden compartir cupo. |
+| Compose | Cliente → 8080 → Nginx → backend:3000. También se publica 3000 directamente. | Sin configuración, las solicitudes por Nginx comparten su IP. Con IP fija de Nginx se reconoce el origen que este observa. El acceso directo desde otra IP siempre usa el socket. |
+| Render | Entrada externa → Nginx en ${PORT} → 127.0.0.1:3000 | Con Nginx de confianza se obtiene su par inmediato. Si es un proxy externo, varios clientes pueden compartir cupo o un cliente aparecer con distintos orígenes. La prueba local no demuestra cómo Render procesa las cabeceras. |
+
+### Coordinación pendiente en feat/ci-cd-deployment
+
+1. **Compose**. Reservar una IP exclusiva para `frontend`. Por ejemplo, si la subred está libre, definir `networks.default.ipam.config` con `- subnet: 172.28.0.0/24`, `services.frontend.networks.default.ipv4_address: 172.28.0.10` y `services.backend.environment.TRUSTED_PROXY_IP: "172.28.0.10"`. Limitar la publicación del backend a `127.0.0.1:${PORT:-3000}:3000` para conservar la prueba local de salud del flujo de CI. Evitar una segunda ruta pública que utilice otra clave. Si la dirección de Nginx es dinámica, dejar la variable sin definir.
+2. **Render**. En `docker/render-entrypoint.js`, añadir `TRUSTED_PROXY_IP: '127.0.0.1'` al objeto `entornoBackend` del proceso Express. Reservar el acceso local para procesos de confianza. Comprobar que solo se publique el puerto de Nginx y que no exista acceso alternativo al 3000. El destino local del `proxy_pass` no restringe por sí mismo la escucha de `server.js`. No activar esta confianza en un host local compartido.
+3. **Nginx**. Mantener `proxy_set_header X-Real-IP $remote_addr;` en `/api/` en ambos archivos y en `/api` en la plantilla de Render. Como defensa adicional se puede sustituir `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;` por `proxy_set_header X-Forwarded-For "";` en esos bloques. Express ya descarta esa cadena. Esta corrección no requiere cambios de Dockerfile.
+4. **Antes de afirmar aislamiento por cliente en Render**, verificar con dos orígenes controlados si `$remote_addr` identifica al cliente, repetir con cabeceras alteradas y comprobar los contadores y el `429`. Si se ve el ingreso externo, confirmar con el proveedor los pares exclusivos y el campo que sobrescribe. Solo si garantiza la IP del cliente en el último valor de `X-Forwarded-For`, verificar el [módulo realip de Nginx](https://nginx.org/en/docs/http/ngx_http_realip_module.html) y configurar en el bloque `server` un `set_real_ip_from <IP o CIDR verificado>;` por origen, `real_ip_header X-Forwarded-For;` y `real_ip_recursive off;`. Validar con `nginx -t` y repetir la prueba. Sin esa evidencia, conservar el par inmediato y registrar el riesgo de cupo compartido. No confiar en todas las redes privadas.
+
+### Validaciones de la corrección
+
+Node 22.24.0 y npm 10.9.9. Se ejecutó `npm ci` en ambos proyectos sin cambiar los archivos de bloqueo.
+
+| Comando | Backend | Frontend |
+|---|---|---|
+| `npm run lint` | 0 errores, 0 advertencias | 0 errores, 1 advertencia |
+| `npm test` | 31/31 en 7 archivos | 53/53 en 11 archivos |
+| `npm run test:coverage` | 31/31, 73,82 % sentencias, 56,33 % ramas, 78,86 % funciones, 73,70 % líneas | 53/53, 73,65 % sentencias, 71,33 % ramas, 61,85 % funciones, 75,66 % líneas |
+| `npm run build` | No aplica | Correcto |
+
+- **SE-04 y SE-05**. Supertest comprobó acceso directo, par no autorizado, IPv4 mapeada en IPv6, IP de cliente IPv6, cadenas de cero a tres valores, cabeceras falsas o inválidas, rechazo de subredes, `/health` y cupos independientes. Se simularon el socket de Compose y la entrada externa de Render. El limitador estuvo activo en las pruebas de cuota.
+- **Prueba adicional local**. Nginx 1.24.0 temporal, plantilla de Render con escucha local, Express y SQLite en memoria. Pasaron `nginx -t` y `/health` (200). Con cabeceras variables, `127.0.0.2` recibió 25 respuestas 401 y luego 429. Desde `127.0.0.3` se obtuvo 401. Se comprobó `req.ip` en los 27 envíos. No se ejecutaron Docker Compose ni un despliegue en Render.
+- **JWT**. Vitest usa el secreto ficticio de `tests/setup.js` y SE-06 comprueba el error cuando falta. Compose inyecta `.env` y necesita un `JWT_SECRET` propio. La comprobación de salud por sí sola no prueba que se puedan firmar sesiones. El flujo de CI consultado genera secretos efímeros. Render usa `sync: false` y requiere configurar el secreto en el servicio. La validación del entrypoint ejecutada de forma aislada rechazó 0 y 31 bytes y aceptó 32. Se mantiene la eliminación del respaldo.
+- **Semgrep 1.189.0** en entorno temporal. Se entrecomillaron los dos patrones de cookies cuya sintaxis impedía leer el YAML, conservando las cinco reglas. Sobre `backend/src` y `frontend/src`, 59 archivos y 0 hallazgos tanto con `.semgrep.yml` como al añadir `p/javascript` y `p/owasp-top-ten` con `--severity ERROR --error`. El segundo análisis ejecutó 30 reglas.
+- **Git**. `git diff --check` correcto. Sin cambios en workflows, archivos de despliegue ni variables de entorno versionadas. El PR #2 puede seguir en revisión. La validación operativa de Render sigue pendiente.
+
+---
+
+## Validaciones reales de la revisión inicial
 
 | Validación | Resultado |
 |---|---|
@@ -29,7 +77,7 @@
 
 Una ejecución concurrente de npm ci y Vitest produjo EPERM/ENOTEMPTY temporal en Windows. Tras reinstalar secuencialmente, todas las validaciones pasaron.
 
-## Hallazgos para decisión humana
+## Hallazgos originales para decisión humana
 
 ### REV-01
 
@@ -77,6 +125,6 @@ La auditoría npm del frontend reportó 4 vulnerabilidades moderadas en glob/min
 - No se modificaron CI/CD, Docker, despliegue ni Nginx.
 - No se observaron cambios de funcionalidades, contratos API o interfaces MVP.
 
-## Resumen para Parte VI — Control de Calidad Asistido por IA
+## Resumen de la revisión inicial para Parte VI — Control de Calidad Asistido por IA
 
 Se realizó una revisión independiente y trazable de feat/quality-security. Se verificaron npm ci, lint, pruebas, cobertura V8 y build. Aprobaron 26 tests backend y 53 frontend; el build frontend también fue exitoso. Se confirmó la eliminación del respaldo JWT y se añadió una prueba de ausencia de configuración. Se identificaron dos riesgos relacionados: confianza fija de dos saltos en trust proxy frente a X-Forwarded-For y dependencia del rate limiter respecto de esa IP; además, ESLint permite advertencias sin bloquear. Los hallazgos quedan pendientes de decisión humana de Rodolfo Vargas y no se aplicaron correcciones automáticas durante esta revisión.
