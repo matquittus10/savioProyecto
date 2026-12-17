@@ -8,7 +8,7 @@ El proyecto conserva dos contenedores para uso con Docker Compose: Express con S
 
 En el primer PR apareció un fallo real: Nginx no podía abrir su archivo de error y devolvía `ENXIO`. El diagnóstico encontró que Node ejecutaba `nginx -t` con pipes predeterminados, incompatibles con el enlace del log a `/dev/stderr`. Se corrigió usando `stdio: 'inherit'`, conservando la prueba de configuración. El run posterior pasó los cinco jobs de CI y los smoke tests en 42 segundos; al ser un PR, publicación y deploy se omitieron.
 
-La etapa de calidad ya está preparada para exigir ESLint, cobertura y Semgrep, pero se encuentra pendiente de integrar los archivos del responsable de QA y ejecutar esos nuevos gates. Tampoco afirmamos publicación definitiva ni despliegue. Render Free solo se contempla para una demostración: SQLite vive en almacenamiento efímero y el servicio se suspende tras quince minutos sin tráfico. Por eso, el cierre requiere integrar QA, ejecutar el workflow en `main` y completar las evidencias finales antes de declarar el MVP desplegado.
+Integramos el trabajo de QA en `24d5d0f`. Pasaron localmente las 84 pruebas, ESLint sin errores, las auditorías al nivel alto y Semgrep. También comprobamos con Nginx y Express que cambiar cabeceras no renueva el cupo y que el intento 26 recibe un 429. Render añade proxies externos, por lo que todavía debemos medir si dos usuarios comparten contador. Para cerrar la entrega faltan los seis controles juntos en GitHub Actions, los paquetes de GHCR y la verificación pública del SHA. Render Free se reserva para una demostración con datos ficticios porque su almacenamiento es efímero.
 
 ## Diagrama simplificado
 
@@ -22,7 +22,7 @@ flowchart LR
   RENDER --> SMOKE[Verificar SHA + salud + frontend]
 ```
 
-**Estado actual:** el flujo está configurado; el run disponible confirma la etapa anterior a lint/cobertura/Semgrep. La publicación y el despliegue final siguen pendientes de evidencia.
+**Evidencias disponibles.** El [run de infraestructura](https://github.com/matquittus10/savioProyecto/actions/runs/49933941901) aprobó cinco jobs y el [run de QA](https://github.com/matquittus10/savioProyecto/actions/runs/49951659550) aprobó tres del flujo anterior. La [fase 04](FASE_CICD_04_INTEGRACION_FINAL.md) distingue esos antecedentes de las pruebas locales y la ejecución integrada pendiente.
 
 ## Preguntas técnicas y respuestas
 
@@ -52,7 +52,7 @@ Sí. El run posterior de GitHub Actions, sobre `c3d34f6`, aprobó el smoke de la
 
 ### 7. ¿Ya están aprobados Semgrep y los reportes de cobertura?
 
-No. El workflow tiene los gates y rutas de artefactos configurados, pero en la rama documentada aún faltaban `.semgrep.yml`, los scripts de QA y la confirmación de las rutas de cobertura. No se reporta un resultado que no haya sido ejecutado.
+En local, Semgrep 1.189.0 ejecutó 30 reglas en 59 archivos sin hallazgos ERROR. La cobertura de sentencias fue 73,82 % en backend y 73,52 % en frontend. Se generaron ambos informes. Queda acreditar su publicación y descarga en Actions. ESLint conserva una advertencia y la auditoría frontend informa cuatro vulnerabilidades moderadas de desarrollo.
 
 ### 8. ¿Por qué Render Free no es adecuado para datos persistentes?
 
@@ -60,4 +60,12 @@ El filesystem de Render Free es efímero, no admite disco persistente y puede pe
 
 ### 9. ¿Se publicó o desplegó el MVP?
 
-No hay evidencia de publicación definitiva en GHCR, URL pública, smoke test público o SHA desplegado. El run #12 fue un PR y omitió esos jobs, como corresponde. Se completarán esos datos después de integrar QA y ejecutar el pipeline en `main`.
+No hay evidencia de publicación definitiva en GHCR, URL pública, smoke test público o SHA desplegado. El run #12 fue un PR y omitió esos jobs, como corresponde. Se completarán esos datos después de validar el PR actualizado y ejecutar el pipeline en `main`.
+
+### 10. ¿Cómo sabemos qué IP utiliza el limitador?
+
+En Compose solo se acepta a Nginx en `172.28.0.10`. En Render, Express escucha y confía en `127.0.0.1`. Nginx reemplaza `X-Real-IP` por el par que observa y elimina `X-Forwarded-For`. En local, un segundo origen conservó su cupo. En Render ese par puede ser un balanceador. Debemos repetir la prueba desde dos redes antes de afirmar que los contadores son independientes.
+
+### 11. ¿Cómo se demuestra qué commit llegó a Render?
+
+El hook recibe el SHA completo del push a `main` mediante `ref`. GitHub Actions espera que `/__version` devuelva exactamente ese SHA y exige salud de SQLite y frontend disponibles. Una respuesta 200 o 202 del hook solo acredita el inicio o la puesta en cola de la solicitud.

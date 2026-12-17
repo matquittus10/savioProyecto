@@ -157,7 +157,7 @@ jobs:
 
       - name: Analizar backend y frontend
         run: >-
-          $RUNNER_TEMP/semgrep-venv/bin/semgrep scan
+          "$RUNNER_TEMP/semgrep-venv/bin/semgrep" scan
           --config .semgrep.yml
           --config p/javascript
           --config p/owasp-top-ten
@@ -181,11 +181,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          umask 077
           printf 'NODE_ENV=production\nPORT=3000\nJWT_EXPIRES_IN=30m\nDB_PATH=/app/data/savio.db\nCORS_ORIGIN=http://localhost:8080\nCOOKIE_SECURE=false\nDEMO_MOSTRAR_CODIGO=false\n' > .env
           printf 'JWT_SECRET=%s\n' "$(openssl rand -hex 32)" >> .env
 
       - name: Construir y levantar los dos contenedores
-        run: docker compose up --build --detach
+        run: |
+          docker compose config --quiet
+          docker compose up --build --detach
 
       - name: Verificar backend, proxy Nginx y aplicación frontend
         shell: bash
@@ -222,6 +225,18 @@ jobs:
             exit 1
           fi
 
+      - name: Verificar publicación local, sesión y origen detrás de Nginx
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(docker port savio-backend 3000/tcp)" = "127.0.0.1:3000"
+          IP_NGINX="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' savio-frontend)"
+          test "$IP_NGINX" = "$(docker exec savio-backend printenv TRUSTED_PROXY_IP)"
+          curl --fail --silent --show-error --output /dev/null --header 'Content-Type: application/json' \
+            --data '{"usuario":"eduardo.salinas","password":"Savio2026!"}' \
+            http://127.0.0.1:8080/api/auth/login
+          docker exec -i savio-backend node - http://frontend < docker/smoke-proxy.js
+
       - name: Limpiar contenedores y datos efímeros
         if: always()
         run: docker compose down --volumes --remove-orphans
@@ -252,10 +267,10 @@ jobs:
             "$GITHUB_SHA" "$(openssl rand -hex 32)" > "$RUNNER_TEMP/render-smoke.env"
 
       - name: Construir imagen multietapa de Render
-        run: docker build --file docker/render.Dockerfile --tag savioproyecto-render:${GITHUB_SHA} --build-arg VITE_API_URL=/api .
+        run: docker build --file docker/render.Dockerfile --tag "savioproyecto-render:${GITHUB_SHA}" --build-arg VITE_API_URL=/api .
 
       - name: Levantar imagen de Render
-        run: docker run --detach --name savio-render-smoke --publish 10000:10000 --env-file "$RUNNER_TEMP/render-smoke.env" savioproyecto-render:${GITHUB_SHA}
+        run: docker run --detach --name savio-render-smoke --publish 127.0.0.1:10000:10000 --env-file "$RUNNER_TEMP/render-smoke.env" "savioproyecto-render:${GITHUB_SHA}"
 
       - name: Verificar versión, salud, API, SPA y recursos PWA
         shell: bash
@@ -303,6 +318,12 @@ jobs:
             http://localhost:10000/api/auth/login
           node -e "const fs=require('node:fs'); const h=fs.readFileSync(process.argv[1], 'utf8'); const c=h.split(/\r?\n/).find(l => /^set-cookie:\s*savio_token=/i.test(l)); if (!c || !/httponly/i.test(c) || !/secure/i.test(c) || !/samesite=lax/i.test(c)) process.exit(1);" "$RUNNER_TEMP/render-login-headers.txt"
 
+      - name: Verificar aislamiento de Express y origen detrás de Nginx
+        run: |
+          IP_CONTENEDOR="$(docker inspect --format '{{.NetworkSettings.Networks.bridge.IPAddress}}' savio-render-smoke)"
+          test -n "$IP_CONTENEDOR"
+          docker exec -i savio-render-smoke node - http://127.0.0.1:10000 "$IP_CONTENEDOR" < docker/smoke-proxy.js
+
       - name: Mostrar logs si falla el smoke test
         if: failure()
         run: |
@@ -316,7 +337,7 @@ jobs:
           if docker container inspect savio-render-smoke >/dev/null 2>&1; then
             docker rm --force savio-render-smoke
           fi
-          rm -f "$RUNNER_TEMP/render-smoke.env"
+          rm -f "$RUNNER_TEMP/render-smoke.env" "$RUNNER_TEMP/render-login-headers.txt"
 
   publish-images:
     name: Publicar imágenes backend y frontend en GHCR
@@ -346,10 +367,10 @@ jobs:
         uses: actions/checkout@v5
 
       - name: Configurar Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - name: Iniciar sesión en GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -357,7 +378,7 @@ jobs:
 
       - name: Extraer metadatos y etiquetas
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository }}-${{ matrix.service.name }}
           tags: |
@@ -368,7 +389,7 @@ jobs:
             type=raw,value=latest,enable={{is_default_branch}}
 
       - name: Construir y publicar imagen ${{ matrix.service.name }}
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: ${{ matrix.service.dockerfile }}
@@ -390,10 +411,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
       RENDER_PUBLIC_URL: ${{ vars.RENDER_PUBLIC_URL }}
     steps:
       - name: Solicitar despliegue del SHA validado
+        env:
+          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
         shell: bash
         run: |
           set -euo pipefail
@@ -401,6 +423,11 @@ jobs:
             echo "ERROR: Falta el secreto RENDER_DEPLOY_HOOK."
             exit 1
           fi
+          case "$RENDER_DEPLOY_HOOK" in
+            *[\?\&]ref=*|*\#*) echo "ERROR: Usa el hook original sin ref ni fragmento."; exit 1 ;;
+            https://api.render.com/deploy/*) ;;
+            *) echo "ERROR: Se requiere el deploy hook HTTPS de Render."; exit 1 ;;
+          esac
           if [ -z "$RENDER_PUBLIC_URL" ]; then
             echo "ERROR: Falta la variable RENDER_PUBLIC_URL."
             exit 1
@@ -411,6 +438,7 @@ jobs:
           esac
 
           RESPUESTA="$RUNNER_TEMP/render-deploy-response.json"
+          trap 'rm -f "$RESPUESTA"' EXIT
           if ! HTTP="$(curl --silent --output "$RESPUESTA" --write-out '%{http_code}' \
             --connect-timeout 20 --max-time 60 --get "$RENDER_DEPLOY_HOOK" \
             --data-urlencode "ref=$GITHUB_SHA")"; then

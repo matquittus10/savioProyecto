@@ -3,21 +3,26 @@
 const fs = require('node:fs');
 const { spawn, spawnSync } = require('node:child_process');
 
-const PUERTO_PUBLICO = Number(process.env.PORT) || 10000;
+const PUERTO_PUBLICO = Number(process.env.PORT ?? 10000);
 const PUERTO_BACKEND = '3000';
+const IP_LOCAL = '127.0.0.1';
+const PUERTO_MAXIMO = 65535;
 const LONGITUD_MINIMA_SECRETO_JWT = 32;
 const TIEMPO_MAXIMO_CIERRE_MS = 10000;
 
 function validarConfiguracion() {
   const secretoJwt = process.env.JWT_SECRET || '';
   const secretoJwtValido = Buffer.byteLength(secretoJwt, 'utf8') >= LONGITUD_MINIMA_SECRETO_JWT;
-  const puertoValido = Number.isInteger(PUERTO_PUBLICO) && PUERTO_PUBLICO > 0 && PUERTO_PUBLICO <= 65535;
+  const puertoValido = Number.isInteger(PUERTO_PUBLICO) && PUERTO_PUBLICO > 0 && PUERTO_PUBLICO <= PUERTO_MAXIMO;
 
   if (!secretoJwtValido) {
     throw new Error('JWT_SECRET debe configurarse con al menos 32 bytes antes de iniciar.');
   }
   if (!puertoValido) {
     throw new Error('PORT debe ser un número de puerto válido.');
+  }
+  if (PUERTO_PUBLICO === Number(PUERTO_BACKEND)) {
+    throw new Error('PORT debe ser distinto del puerto interno de Express.');
   }
 }
 
@@ -26,7 +31,7 @@ function prepararNginx() {
   const configuracion = spawnSync('envsubst', ['${PORT}'], {
     input: plantilla,
     encoding: 'utf8',
-    env: process.env
+    env: { PORT: String(PUERTO_PUBLICO) }
   });
 
   if (configuracion.error) {
@@ -102,7 +107,13 @@ function iniciarServicios() {
     });
   }
 
-  const entornoBackend = { ...process.env, PORT: PUERTO_BACKEND };
+  const entornoBackend = {
+    ...process.env,
+    PORT: PUERTO_BACKEND,
+    BACKEND_HOST: IP_LOCAL,
+    TRUSTED_PROXY_IP: IP_LOCAL,
+    DISABLE_RATE_LIMIT: 'false'
+  };
   registrarProceso(spawn(process.execPath, ['/app/backend/src/server.js'], {
     stdio: 'inherit',
     env: entornoBackend,

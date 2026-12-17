@@ -238,3 +238,22 @@ Validaciones realizadas: YAML de Render, Actions y Compose parseado; `actionlint
 - No hay Docker local: `docker compose config`, build y smoke de contenedores no ejecutados localmente.
 - Pendiente tras integrar el PR QA: confirmar scripts, cobertura de la suite completa y rutas reales; ejecutar Semgrep/config; correr el workflow y descargar ambos artefactos; verificar los smoke tests en Actions.
 - Antes de habilitar despliegue público se mantiene la revisión de QA sobre `trust proxy`/rate limit documentada en Fase 02.
+
+## 2026-12-16 — Fase CI/CD 04 · Integración final de QA e infraestructura
+
+### Solicitud recibida, en síntesis
+
+Josué pidió cerrar la integración del [PR #1](https://github.com/matquittus10/savioProyecto/pull/1) en el directorio y rama existentes tras la fusión de QA. La solicitud exigía conservar los controles, limitar la confianza en proxies, comprobar la compatibilidad con Render, ejecutar todas las verificaciones locales disponibles y separar evidencias y pendientes. Excluyó modificar el MVP, crear otro worktree, cambiar de rama, hacer commit, push o merge y configurar servicios externos.
+
+### Trabajo realizado
+
+- Se confirmó el árbol limpio en `24d5d0f` con seis commits de ventaja. El [run de infraestructura](https://github.com/matquittus10/savioProyecto/actions/runs/49933941901) corresponde a `c3d34f6`. El [run de QA](https://github.com/matquittus10/savioProyecto/actions/runs/49951659550) corresponde a `6a79423`, integrado en `main` mediante `dbbc022`.
+- Se fijó la IP de Nginx en Compose, se restringió el puerto publicado del backend y se limitó la escucha de Express a loopback en Render. Los proxies sustituyen la identidad recibida por la del par TCP. El riesgo de contadores compartidos sigue abierto.
+- Se mantuvieron los ocho jobs y se añadieron pruebas de aislamiento y límite de autenticación. Se actualizaron las acciones de Docker a versiones con Node 24 interno y se restringió el hook al paso de solicitud. Se excluyeron los entornos y datos locales del contexto Docker.
+- Se corrigió una espera intermitente del test CSV en la vista docente tras observar 52/53 en la primera ejecución. El ajuste conserva las aserciones y la interfaz.
+
+### Validaciones y cierre pendiente
+
+Pasaron las instalaciones, 31/31 pruebas backend y 53/53 frontend con y sin cobertura, build, ESLint con una advertencia frontend, auditorías al nivel `high` y verificación de secretos. Se mantienen cuatro vulnerabilidades moderadas de desarrollo en frontend. Las sentencias cubiertas fueron 73,82 % y 73,52 %. Semgrep 1.189.0 ejecutó 30 reglas sobre 59 archivos, sin hallazgos `ERROR`. Pasaron la validación estática del flujo, la configuración de Compose sin daemon, las pruebas locales de Nginx y Express y la simulación del hook y del SHA.
+
+La [ficha de la fase 04](FASE_CICD_04_INTEGRACION_FINAL.md) recoge las condiciones de prueba. Quedan por acreditar los seis controles juntos, las dos ejecuciones en contenedores, los artefactos en Actions, la publicación GHCR, el despliegue y el comportamiento de los contadores públicos. Sin commit, push, merge ni configuración externa.

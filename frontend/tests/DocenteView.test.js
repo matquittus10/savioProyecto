@@ -213,10 +213,10 @@ describe('DocenteView — navegación, planilla e importación existentes', () =
     const selectorArchivo = wrapper.get('#csv-archivo');
     Object.defineProperty(selectorArchivo.element, 'files', { configurable: true, value: [archivo] });
     await selectorArchivo.trigger('change');
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    await flushPromises();
 
-    expect(wrapper.text()).toContain('Archivo seleccionado: notas-prueba.csv');
+    await vi.waitFor(() => {
+      expect(wrapper.text()).toContain('Archivo seleccionado: notas-prueba.csv');
+    });
     expect(wrapper.get('#csv-texto').element.value).toBe(contenido);
     expect(wrapper.text()).toContain('807300012026001');
     wrapper.unmount();
