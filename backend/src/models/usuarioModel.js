@@ -36,7 +36,13 @@ function buscarPorCiOTelefono(identificador) {
   const limpio = String(identificador).replace(/[\s-]/g, '');
   return obtenerDb()
     .prepare(`
-      SELECT id, nombre_completo, usuario, correo_institucional, ci, telefono, rol, es_asesor_curso, activo
+      SELECT id, nombre_completo, usuario, correo_institucional, ci, telefono, rol, es_asesor_curso, activo,
+        EXISTS (
+          SELECT 1 FROM cuentas_demo d
+          WHERE d.usuario_id = usuarios.id AND d.rol = usuarios.rol
+            AND d.ci = usuarios.ci AND d.telefono = usuarios.telefono
+            AND d.usuario IS usuarios.usuario
+        ) AS es_demo
       FROM usuarios
       WHERE (REPLACE(REPLACE(COALESCE(ci, ''), '-', ''), ' ', '') = ?
          OR REPLACE(REPLACE(COALESCE(telefono, ''), '-', ''), ' ', '') = ?

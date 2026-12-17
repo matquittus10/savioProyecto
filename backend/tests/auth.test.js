@@ -9,8 +9,8 @@ describe('Módulo M1 — Salud y Autenticación Inclusiva', () => {
   let app;
 
   beforeEach(() => {
-    process.env.DISABLE_RATE_LIMIT = 'true';
-    process.env.DEMO_MOSTRAR_CODIGO = 'true';
+    vi.stubEnv('DISABLE_RATE_LIMIT', 'false');
+    vi.stubEnv('DEMO_MOSTRAR_CODIGO', 'true');
     inicializarBaseDeDatos(':memory:');
     poblarBaseDeDatos();
     app = crearApp();
@@ -75,23 +75,30 @@ describe('Módulo M1 — Salud y Autenticación Inclusiva', () => {
     expect(sso.body.usuario.rol).toBe('estudiante');
   });
 
-  it('permite recuperación autónoma de contraseña sin intervención de TI (RNF-03)', async () => {
+  it('recupera la cuenta docente ficticia sin exponer el código de recuperación (RNF-03)', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
     const sol = await request(app)
       .post('/api/auth/codigo/solicitar')
       .send({ identificador: 'martha.gutierrez', proposito: 'recuperacion' });
 
     expect(sol.status).toBe(200);
-    expect(sol.body.codigoDemo).toMatch(/^\d{6}$/);
+    expect(sol.body).not.toHaveProperty('codigoDemo');
+    const { codigo } = obtenerDb().prepare(`
+      SELECT c.codigo FROM codigos_acceso c JOIN usuarios u ON u.id = c.usuario_id
+      WHERE u.usuario = ? AND c.proposito = ? AND c.usado = 0
+    `).get('martha.gutierrez', 'recuperacion');
+    expect(sol.text).not.toContain(codigo);
 
     const rec = await request(app)
       .post('/api/auth/recuperar')
       .send({
         identificador: 'martha.gutierrez',
-        codigo: sol.body.codigoDemo,
+        codigo,
         nuevaPassword: 'NuevaClave2026!'
       });
 
     expect(rec.status).toBe(200);
+    expect(rec.body).not.toHaveProperty('codigoDemo');
 
     const loginNuevo = await request(app)
       .post('/api/auth/login')
@@ -100,6 +107,7 @@ describe('Módulo M1 — Salud y Autenticación Inclusiva', () => {
   });
 
   it('con DEMO_MOSTRAR_CODIGO=false y en producción nunca expone codigoDemo pero mantiene la verificación segura de un solo uso', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
     vi.stubEnv('DEMO_MOSTRAR_CODIGO', 'false');
 
     const sol = await request(app)
@@ -130,14 +138,90 @@ describe('Módulo M1 — Salud y Autenticación Inclusiva', () => {
       .post('/api/auth/codigo/verificar')
       .send({ identificador: '72033445', codigo: filaCodigo.codigo });
     expect(reuso.status).toBe(401);
+  });
 
-    // Incluso si DEMO_MOSTRAR_CODIGO=true, NODE_ENV=production nunca expone el código
-    vi.stubEnv('DEMO_MOSTRAR_CODIGO', 'true');
+  it.each([undefined, 'false', 'TRUE', '1', ''])('oculta el código con DEMO_MOSTRAR_CODIGO=%s', async (valor) => {
+    vi.stubEnv('DEMO_MOSTRAR_CODIGO', valor);
+    const sol = await request(app).post('/api/auth/codigo/solicitar').send({ identificador: '71520101' });
+    expect(sol.status).toBe(200);
+    expect(sol.body).not.toHaveProperty('codigoDemo');
+  });
+
+  it('en producción solo muestra el código de ingreso familiar y exige verificarlo una sola vez', async () => {
     vi.stubEnv('NODE_ENV', 'production');
-    const solProd = await request(app)
-      .post('/api/auth/codigo/solicitar')
-      .send({ identificador: '72033445' });
-    expect(solProd.status).toBe(200);
-    expect(solProd.body.codigoDemo).toBeUndefined();
+    const identificador = '4821901';
+    const sol = await request(app).post('/api/auth/codigo/solicitar').send({ identificador });
+    expect(sol.status).toBe(200);
+    expect(sol.headers['cache-control']).toBe('no-store');
+    expect(sol.headers['set-cookie']).toBeUndefined();
+    const codigo = sol.body.codigoDemo;
+    expect(codigo).toMatch(/^\d{6}$/);
+
+    const verificar = (id) => request(app).post('/api/auth/codigo/verificar').send({ identificador: id, codigo });
+    expect((await verificar('71520102')).status).toBe(401);
+    const recuperar = await request(app).post('/api/auth/recuperar').send({ identificador, codigo });
+    expect(recuperar.status).toBe(401);
+    const verif = await verificar(identificador);
+    expect(verif.status).toBe(200);
+    expect(verif.body.usuario.rol).toBe('apoderado');
+    expect(verif.body.usuario).not.toHaveProperty('es_demo');
+    expect(verif.headers['set-cookie'][0]).toMatch(/savio_token=.*HttpOnly.*Secure.*SameSite=Lax/);
+    expect((await verificar(identificador)).status).toBe(401);
+  });
+
+  it('rechaza códigos vencidos y conserva las restricciones de rol y propósito', async () => {
+    const solicitar = (identificador, proposito) =>
+      request(app).post('/api/auth/codigo/solicitar').send({ identificador, proposito });
+    expect((await solicitar('martha.gutierrez', 'login')).status).toBe(400);
+    expect((await solicitar('71520101', 'otro')).status).toBe(400);
+    const identificador = '71520101';
+    const sol = await solicitar(identificador, 'login');
+    obtenerDb().prepare('UPDATE codigos_acceso SET expira_en = ? WHERE codigo = ?')
+      .run(new Date(0).toISOString(), sol.body.codigoDemo);
+    const verif = await request(app).post('/api/auth/codigo/verificar')
+      .send({ identificador, codigo: sol.body.codigoDemo });
+    expect(verif.status).toBe(401);
+    expect(verif.body.codigo).toBe('CODIGO_EXPIRADO');
+  });
+
+  it('no autoriza por rol, datos del cliente, cambio de teléfono ni reutilización del número de la semilla', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const db = obtenerDb();
+    db.prepare('UPDATE usuarios SET telefono = ? WHERE ci = ?').run('70000990', '4821901');
+    db.prepare('INSERT INTO usuarios (nombre_completo, ci, telefono, rol) VALUES (?, ?, ?, ?)')
+      .run('Familia de prueba adicional', '9900001', '71520101', 'apoderado');
+    expect(poblarBaseDeDatos().yaPoblada).toBe(true);
+
+    for (const identificador of ['73044556', '70000990', '71520101']) {
+      const sol = await request(app).post('/api/auth/codigo/solicitar')
+        .send({ identificador, es_demo: true, rol: 'apoderado' });
+      expect(sol.status).toBe(200);
+      expect(sol.body).not.toHaveProperty('codigoDemo');
+    }
+  });
+
+  it('bloquea la solicitud y el uso de un código interno válido de una cuenta institucional ajena', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const db = obtenerDb();
+    const identificador = 'docente.prueba';
+    const alta = db.prepare('INSERT INTO usuarios (nombre_completo, usuario, rol, password_hash) VALUES (?, ?, ?, ?)')
+      .run('Docente de prueba adicional', identificador, 'docente', 'hash-ficticio');
+    const sol = await request(app).post('/api/auth/codigo/solicitar')
+      .send({ identificador, proposito: 'recuperacion' });
+    expect(sol.status).toBe(403);
+    expect(sol.body).not.toHaveProperty('codigoDemo');
+
+    const codigo = '321987';
+    db.prepare('INSERT INTO codigos_acceso (usuario_id, codigo, proposito, expira_en) VALUES (?, ?, ?, ?)')
+      .run(alta.lastInsertRowid, codigo, 'recuperacion', '2099-01-01T00:00:00.000Z');
+    const rec = await request(app).post('/api/auth/recuperar')
+      .send({ identificador, codigo, nuevaPassword: 'SoloPrueba2026!' });
+    expect(rec.status).toBe(403);
+    expect(rec.headers['set-cookie']).toBeUndefined();
+    expect(db.prepare('SELECT password_hash FROM usuarios WHERE id = ?').get(alta.lastInsertRowid).password_hash)
+      .toBe('hash-ficticio');
+    const registro = db.prepare('SELECT resultado, detalle FROM audit_logs WHERE recurso = ?').get('/api/auth/recuperar');
+    expect(registro.resultado).toBe('FALLIDO');
+    expect(registro.detalle).not.toContain(codigo);
   });
 });

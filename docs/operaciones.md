@@ -116,7 +116,7 @@ El despliegue opcional en Render utiliza `render.yaml` y el Dockerfile multietap
 
 ### 6.1 Variables de Render
 
-Configurar `JWT_SECRET` como secreto aleatorio de al menos 32 bytes, `CORS_ORIGIN` con el origen HTTPS del servicio y mantener `NODE_ENV=production`, `COOKIE_SECURE=true` y `DEMO_MOSTRAR_CODIGO=false`. `PORT` lo entrega Render; no fijarlo manualmente. La aplicación usa `/tmp/savio.db` en este servicio.
+Configurar `JWT_SECRET` como secreto aleatorio de al menos 32 bytes, `CORS_ORIGIN` con el origen HTTPS del servicio y mantener `NODE_ENV=production` y `COOKIE_SECURE=true`. El valor predeterminado es `DEMO_MOSTRAR_CODIGO=false`. Render entrega `PORT`. La aplicación usa `/tmp/savio.db` en este servicio.
 
 ### 6.2 CI y despliegue
 
@@ -127,3 +127,15 @@ Los pasos completos para crear el servicio gratuito, conectar GitHub y configura
 ### 6.3 Pérdida de datos en el plan gratuito
 
 Render Free tiene almacenamiento efímero y no permite discos persistentes. SQLite en `/tmp/savio.db` se puede perder al suspender, reiniciar o redesplegar el servicio. La semilla ficticia se vuelve a cargar cuando la base está vacía. No hay persistencia garantizada ni respaldo operativo; usar esta opción solo para demostración con datos ficticios.
+
+### 6.4 Ingreso familiar para una demostración académica
+
+**Mostrar el código de un solo uso en la misma pantalla es una simulación académica. No constituye un segundo factor real ni acredita la posesión del celular.** No hay proveedor de SMS. Cualquier visitante que conozca un identificador autorizado podrá entrar en esa cuenta ficticia durante la demostración. Usar únicamente una instancia sin datos reales.
+
+1. Esperar a que CI/CD despliegue la versión con esta corrección. Comparar `/__version` con el SHA del push a `main` y comprobar `/health`.
+2. En el panel de Render abrir el servicio web → **Environment** → **Edit**. Cambiar solo `DEMO_MOSTRAR_CODIGO` a `true` en minúsculas. Mantener `NODE_ENV=production`, las cookies seguras y los controles de red. Seleccionar **Save and deploy** y esperar a que el servicio esté disponible. [Opciones de guardado de Render](https://render.com/docs/configure-environment-variables).
+3. Abrir `/login` en una ventana privada. En «Accesos para demostración académica» elegir un perfil familiar o ingresar su celular ficticio y pulsar «Recibir código». Las tres familias autorizadas son multihijo (`71520101`), solo consulta (`71520102`) y apoderada no parental (`72033445`). Comprobar el aviso, el código de seis números y el acceso al portal tras pulsar «Ingresar al portal familiar».
+4. Confirmar que «Recupera tu ingreso» nunca muestra un código. La recuperación simulada se limita a las tres familias y la docente ficticia `martha.gutierrez`. Sin canal de entrega, solo las pruebas automatizadas completan ese recorrido leyendo SQLite en memoria. Evitar capturas que incluyan códigos o cookies.
+5. Al terminar, cerrar sesión, restaurar `DEMO_MOSTRAR_CODIGO=false` y volver a elegir **Save and deploy**. Verificar que una solicitud nueva ya no muestra el código. Revisar el valor tras sincronizar el Blueprint, que conserva el valor predeterminado seguro.
+
+La semilla registra los identificadores internos en `cuentas_demo` al crear una base vacía. La autorización exige coincidencia de cuenta, rol, carnet, teléfono y usuario. Las bases anteriores reciben la tabla vacía sin autorizaciones retroactivas. Si falta el registro, usar una instancia de demostración con una base nueva y ficticia. No borrar datos existentes ni autorizar por coincidencia de teléfono.

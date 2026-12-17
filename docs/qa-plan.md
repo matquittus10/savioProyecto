@@ -16,7 +16,7 @@ El proyecto valida su calidad funcional, de rendimiento ligero y de seguridad me
 ## 2. Convenciones de Mocks y Datos Ficticios (Ley N.° 548)
 - **Prohibición de datos reales**: Toda la suite utiliza códigos RUDE sintéticos (`807300012026001` a `099`) y personas ficticias alineadas a los *User Personas* del documento de requisitos.
 - **Aislamiento de pruebas**: Cada `describe` recrea la instancia SQLite `:memory:` en `beforeEach` y cierra la conexión en `afterEach` para garantizar pruebas deterministas e independientes del orden de ejecución.
-- **OTP y SSO simulados**: Con `DEMO_MOSTRAR_CODIGO=true` (solo en desarrollo/test), `/api/auth/codigo/solicitar` devuelve `codigoDemo` para validar el flujo de 3 pasos sin depender de pasarelas SMS pagas.
+- **Ingreso familiar simulado.** Solo el valor literal `DEMO_MOSTRAR_CODIGO=true` permite devolver `codigoDemo` a las familias autorizadas de la semilla, también en producción. Verificar la variable ausente, valores distintos, caducidad, uso único, cuentas nuevas y teléfonos reasignados. La prueba de recuperación obtiene el código exclusivamente de SQLite en memoria. La respuesta y la interfaz siempre lo ocultan.
 - **Rate limiting en pruebas**: `DISABLE_RATE_LIMIT=true` durante pruebas funcionales; en `SE-04` se activa explícitamente (`false`) para verificar la respuesta `429 Too Many Requests`.
 
 ---
@@ -80,7 +80,7 @@ En el frontend existen **11 archivos** ejecutados con **Vitest + `jsdom`** (simu
 
 | Archivo | Qué prueba exactamente | Para qué sirve |
 |---|---|---|
-| `LoginView.test.js` | Pantalla de acceso en español llano (*"Código de 6 números enviado a tu celular"* sin siglas técnicas OTP), navegación a `/apoderado` y enlace «Volver al inicio». | Asegura usabilidad inclusiva para familias y navegación básica de entrada. |
+| `LoginView.test.js` | Aviso académico, código familiar de 6 números, verificación previa a la navegación a `/apoderado`, limpieza al cambiar de modo y recuperación sin código visible. | Comprueba que la interfaz explica la simulación sin anunciar un envío al celular. |
 | `AppNavigation.test.js` | Navegación global y cierre de sesión (limpieza de estado local y aviso si el servidor no confirma el logout). | Evita que queden datos de sesión visibles en pantalla tras salir. |
 | `DashboardComponents.test.js` | Componentes compartidos de paneles: encabezado con identidad/fecha, indicadores accesibles, distinción visual entre guardado local y confirmado por API, estados de carga/vacío/error y persistencia de pestaña activa en la URL. | Garantiza consistencia visual y mensajes claros al usuario (especialmente cuando falla internet). |
 | `stores.test.js` | `authStore` (autenticación sin guardar JWT en `localStorage`) y `uiStore` (activación y persistencia del *Modo ahorro de datos*). | Verifica las reglas de seguridad de sesión en navegador y accesibilidad de bajo consumo de datos. |

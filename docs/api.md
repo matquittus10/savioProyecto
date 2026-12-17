@@ -37,7 +37,9 @@
 ### Ejemplos de Payloads M1
 - `POST /api/auth/codigo/solicitar`:
   - Request: `{ "identificador": "71520101" }` (celular o CI)
-  - Response `200`: `{ "mensaje": "Enviamos un código de 6 números a tu celular registrado.", "expiraEnSegundos": 300, "codigoDemo": "123456" }` (`codigoDemo` solo presente si `DEMO_MOSTRAR_CODIGO=true`).
+  - Respuesta `200` con `Cache-Control: no-store` y cuerpo `{ "mensaje": "Se generó un código de 6 números para esta cuenta.", "expiraEnSegundos": 300 }`.
+  - El campo adicional `codigoDemo` solo aparece en el ingreso familiar (`proposito=login`, predeterminado) de una cuenta activa autorizada por la semilla cuando `DEMO_MOSTRAR_CODIGO=true`, incluso con `NODE_ENV=production`. La verificación exige el código de la misma cuenta y propósito, vigente y sin usar.
+  - Para `proposito=recuperacion` nunca se devuelve el código. Tanto la solicitud como `POST /api/auth/recuperar` rechazan con `403` las cuentas ajenas a la demostración. Un propósito desconocido devuelve `400`.
 - `POST /api/auth/codigo/verificar`:
   - Request: `{ "identificador": "71520101", "codigo": "123456" }`
   - Response `200`: `{ "usuario": { "id": 6, "nombre": "Patricia Verónica Arce de Flores", "rol": "apoderado" } }`

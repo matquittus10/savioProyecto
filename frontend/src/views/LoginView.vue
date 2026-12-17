@@ -23,6 +23,11 @@
             <p>Selecciona la forma de ingreso correspondiente a tu cuenta.</p>
           </div>
 
+          <p class="login-alert login-alert-info">
+            <strong>Demostración académica.</strong> Usamos autenticación simulada y datos ficticios.
+            No se envían mensajes al celular.
+          </p>
+
           <div v-if="modo !== 'recuperar'" class="login-methods" aria-label="Método de ingreso">
             <button
               type="button"
@@ -68,6 +73,7 @@
               <input
                 id="id-familia"
                 v-model="identificadorFamilia"
+                :readonly="enviando || pasoFamilia === 2"
                 type="text"
                 inputmode="numeric"
                 placeholder="Escribe tu CI o celular"
@@ -77,7 +83,7 @@
             </div>
 
             <div v-if="pasoFamilia === 2" class="login-field">
-              <label for="codigo-6">Código de 6 números enviado a tu celular</label>
+              <label for="codigo-6">Código de 6 números</label>
               <input
                 id="codigo-6"
                 v-model="codigoSeis"
@@ -93,7 +99,7 @@
                 Código de demostración: <strong>{{ codigoDemoVisible }}</strong>
               </p>
               <p v-else class="login-field-hint">
-                Por seguridad, esta instancia no muestra el código en pantalla. Si el envío real por celular aún no está conectado en este entorno de prueba, solicita un entorno de demostración o usa el acceso institucional.
+                Por seguridad, esta instancia no muestra el código en pantalla para este acceso. Consulta con quien dirige la demostración.
               </p>
             </div>
 
@@ -106,7 +112,7 @@
                 type="button"
                 class="login-button login-button-secondary"
                 :disabled="enviando"
-                @click="pasoFamilia = 1; codigoSeis = ''; codigoDemoVisible = ''"
+                @click="cambiarModo('familia')"
               >
                 Cambiar número
               </button>
@@ -165,6 +171,7 @@
               <input
                 id="rec-id"
                 v-model="recIdentificador"
+                :readonly="enviando || pasoRec === 2"
                 type="text"
                 inputmode="numeric"
                 autocomplete="off"
@@ -173,14 +180,11 @@
             </div>
 
             <template v-if="pasoRec === 2">
-              <p v-if="recCodigoDemo" class="login-demo-code">
-                Código de recuperación de demostración: <strong>{{ recCodigoDemo }}</strong>
-              </p>
-              <p v-else class="login-field-hint">
-                Por seguridad, esta instancia no muestra el código de recuperación en pantalla. Si el envío real por celular aún no está habilitado, coordina con Secretaría.
+              <p class="login-field-hint">
+                El código de recuperación nunca se muestra en pantalla. Para probar el acceso familiar, vuelve a las opciones de ingreso.
               </p>
               <div class="login-field">
-                <label for="rec-codigo">Código de 6 números enviado a tu celular</label>
+                <label for="rec-codigo">Código de recuperación de 6 números</label>
                 <input id="rec-codigo" v-model="recCodigo" class="login-code-input" type="text" maxlength="6" inputmode="numeric" autocomplete="one-time-code" required />
               </div>
               <div class="login-field">
@@ -191,7 +195,7 @@
             </template>
 
             <button type="submit" class="login-button login-button-primary" :disabled="enviando">
-              {{ enviando ? 'Procesando…' : pasoRec === 1 ? 'Enviar código de recuperación' : 'Restablecer e ingresar' }}
+              {{ enviando ? 'Procesando…' : pasoRec === 1 ? 'Solicitar código de recuperación' : 'Restablecer e ingresar' }}
             </button>
           </form>
 
@@ -260,11 +264,16 @@ const correoSso = ref('');
 const recIdentificador = ref('');
 const pasoRec = ref(1);
 const recCodigo = ref('');
-const recCodigoDemo = ref('');
 const recNuevaPass = ref('');
 
 function cambiarModo(nuevo) {
   modo.value = nuevo;
+  pasoFamilia.value = 1;
+  codigoSeis.value = '';
+  codigoDemoVisible.value = '';
+  pasoRec.value = 1;
+  recCodigo.value = '';
+  recNuevaPass.value = '';
   errorMsg.value = '';
   infoMsg.value = '';
 }
@@ -284,6 +293,7 @@ async function pedirCodigo() {
   codigoDemoVisible.value = '';
   try {
     const data = await auth.solicitarCodigoFamilia(identificadorFamilia.value, 'login');
+    if (modo.value !== 'familia') return;
     pasoFamilia.value = 2;
     infoMsg.value = data.mensaje;
     codigoDemoVisible.value = data.codigoDemo || '';
@@ -340,11 +350,10 @@ async function pedirCodigoRecuperacion() {
   enviando.value = true;
   errorMsg.value = '';
   recCodigo.value = '';
-  recCodigoDemo.value = '';
   try {
     const data = await auth.solicitarCodigoFamilia(recIdentificador.value, 'recuperacion');
+    if (modo.value !== 'recuperar') return;
     pasoRec.value = 2;
-    recCodigoDemo.value = data.codigoDemo || '';
     infoMsg.value = data.mensaje;
   } catch (err) {
     errorMsg.value = extraerError(err);
@@ -371,9 +380,9 @@ async function confirmarRecuperacion() {
 }
 
 function rellenarFamilia(celular) {
+  if (enviando.value) return;
   cambiarModo('familia');
   identificadorFamilia.value = celular;
-  pasoFamilia.value = 1;
   pedirCodigo();
 }
 

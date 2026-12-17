@@ -17,6 +17,14 @@ CREATE TABLE IF NOT EXISTS usuarios (
   creado_en TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+CREATE TABLE IF NOT EXISTS cuentas_demo (
+  usuario_id INTEGER PRIMARY KEY REFERENCES usuarios(id) ON DELETE CASCADE,
+  rol TEXT NOT NULL,
+  ci TEXT NOT NULL,
+  telefono TEXT NOT NULL,
+  usuario TEXT
+);
+
 CREATE TABLE IF NOT EXISTS codigos_acceso (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   usuario_id INTEGER NOT NULL,

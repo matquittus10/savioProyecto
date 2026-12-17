@@ -37,6 +37,7 @@ function ssoM365(req, res, next) {
 function solicitarCodigo(req, res, next) {
   try {
     const resultado = authService.solicitarCodigoAcceso(req.body || {});
+    res.set('Cache-Control', 'no-store');
     return res.status(200).json(resultado);
   } catch (err) {
     return next(err);
