@@ -141,4 +141,17 @@ describe('Suite de Seguridad AppSec (OWASP API Top 10 y Ley N.° 548)', () => {
     expect(ultimoStatus).toBe(429);
     process.env.DISABLE_RATE_LIMIT = 'true';
   });
+
+  it('SE-05: confía únicamente en la cadena Render + Nginx configurada', () => {
+    expect(app.get('trust proxy')).toBe(2);
+  });
+
+  it('SE-06: rechaza autenticación si falta JWT_SECRET', () => {
+    const secretoOriginal = process.env.JWT_SECRET;
+    delete process.env.JWT_SECRET;
+
+    expect(() => obtenerSecretoJwt()).toThrow('JWT_SECRET debe estar configurado');
+
+    process.env.JWT_SECRET = secretoOriginal;
+  });
 });

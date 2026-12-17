@@ -5,6 +5,7 @@ module.exports = {
     environment: 'node',
     globals: true,
     pool: 'forks',
-    testTimeout: 15000
+    testTimeout: 15000,
+    setupFiles: ['./tests/setup.js']
   }
 };

@@ -12,10 +12,12 @@ const regenciaRoutes = require('./routes/regenciaRoutes');
 const comunicadoRoutes = require('./routes/comunicadoRoutes');
 const gestionRoutes = require('./routes/gestionRoutes');
 const { manejarErrores } = require('./middleware/errorMiddleware');
+const { INFRAESTRUCTURA_CONFIG } = require('./utils/constantes');
 
 function crearApp() {
   const app = express();
 
+  app.set('trust proxy', INFRAESTRUCTURA_CONFIG.SALTOS_PROXY_CONFIABLES);
   app.use(helmet());
   app.use(
     cors({
