@@ -56,4 +56,20 @@ describe('LoginView — Acceso inclusivo sin correo ni jerga OTP (RF-10, IT-01)'
     await enlace.trigger('click');
     expect(pushMock).toHaveBeenCalledWith('/');
   });
+
+  it('cuando la API no devuelve codigoDemo (DEMO_MOSTRAR_CODIGO=false), no muestra código en pantalla e informa con lenguaje claro', async () => {
+    api.post.mockResolvedValueOnce({
+      data: { mensaje: 'Enviamos un código de 6 números a tu celular registrado.', expiraEnSegundos: 300 }
+    });
+
+    const wrapper = mount(LoginView);
+    await wrapper.find('#id-familia').setValue('72033445');
+    await wrapper.find('form').trigger('submit.prevent');
+    await flushPromises();
+
+    expect(wrapper.find('.login-demo-code').exists()).toBe(false);
+    expect(wrapper.find('#codigo-6').element.value).toBe('');
+    expect(wrapper.text()).not.toContain('OTP');
+    expect(wrapper.text()).toContain('esta instancia no muestra el código en pantalla');
+  });
 });

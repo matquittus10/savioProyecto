@@ -179,16 +179,38 @@ function verificarCodigoAcceso({ identificador, codigo }) {
 
   const cuenta = usuarioModel.buscarPorCiOTelefono(idLimpio);
   if (!cuenta || cuenta.rol !== ROLES.APODERADO) {
+    auditModel.registrarAuditoria({
+      accion: 'LOGIN_FAMILIA_CODIGO',
+      recurso: '/api/auth/codigo/verificar',
+      resultado: 'FALLIDO',
+      detalle: 'Cuenta familiar no encontrada o rol incompatible'
+    });
     throw new AppError('Código o datos de acceso incorrectos.', 401, 'VERIFICACION_FALLIDA');
   }
 
   const registroCodigo = usuarioModel.obtenerCodigoValido(cuenta.id, codigoLimpio, 'login');
   if (!registroCodigo) {
+    auditModel.registrarAuditoria({
+      usuarioId: cuenta.id,
+      rol: cuenta.rol,
+      accion: 'LOGIN_FAMILIA_CODIGO',
+      recurso: '/api/auth/codigo/verificar',
+      resultado: 'FALLIDO',
+      detalle: 'Código incorrecto o ya utilizado'
+    });
     throw new AppError('El código de 6 números es incorrecto o ya fue utilizado.', 401, 'CODIGO_INCORRECTO');
   }
 
   const estaExpirado = new Date(registroCodigo.expira_en).getTime() < Date.now();
   if (estaExpirado) {
+    auditModel.registrarAuditoria({
+      usuarioId: cuenta.id,
+      rol: cuenta.rol,
+      accion: 'LOGIN_FAMILIA_CODIGO',
+      recurso: '/api/auth/codigo/verificar',
+      resultado: 'FALLIDO',
+      detalle: 'Código expirado'
+    });
     throw new AppError('El código venció. Solicita uno nuevo en un toque.', 401, 'CODIGO_EXPIRADO');
   }
 

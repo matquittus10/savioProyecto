@@ -13,8 +13,12 @@ server {
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
 
     # Todas las ubicaciones del proxy heredan la IP del par TCP.
+    # Solo en Render (RENDER=true) se reenvían las cabeceras de borde sobrescritas
+    # por Cloudflare/Render; fuera de Render se limpian por completo.
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header CF-Connecting-IP ${PROXY_CF_CONNECTING_IP};
+    proxy_set_header True-Client-IP ${PROXY_TRUE_CLIENT_IP};
     proxy_set_header X-Forwarded-For "";
     proxy_set_header Forwarded "";
     proxy_set_header X-Forwarded-Host "";

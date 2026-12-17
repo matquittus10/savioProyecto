@@ -73,6 +73,7 @@ describe('Suite de Seguridad AppSec (OWASP API Top 10 y Ley N.° 548)', () => {
 
   beforeEach(() => {
     vi.stubEnv('TRUSTED_PROXY_IP', undefined);
+    vi.stubEnv('TRUST_EDGE_CLIENT_IP_HEADER', undefined);
     vi.stubEnv('DISABLE_RATE_LIMIT', 'true');
     process.env.DEMO_MOSTRAR_CODIGO = 'true';
     inicializarBaseDeDatos(':memory:');
@@ -231,6 +232,97 @@ describe('Suite de Seguridad AppSec (OWASP API Top 10 y Ley N.° 548)', () => {
       .set('X-Real-IP', '192.0.2.32').send({ usuario: 'no.existe', password: 'mal' });
     expect(otraIp.status).toBe(401);
     expect(Number(otraIp.headers['ratelimit-remaining'])).toBe(RATE_LIMIT_CONFIG.AUTH_MAX_ATTEMPTS - 1);
+  });
+
+  it('SE-05: fuera de Render ignora CF-Connecting-IP y True-Client-IP aunque lleguen desde Nginx', async () => {
+    vi.stubEnv('TRUSTED_PROXY_IP', IP_LOCAL);
+    vi.stubEnv('TRUST_EDGE_CLIENT_IP_HEADER', 'false');
+    const conProxy = crearApp();
+
+    const origen = await observarOrigen(conProxy, {
+      'X-Real-IP': IP_CLIENTE,
+      'CF-Connecting-IP': '198.51.100.77',
+      'True-Client-IP': '198.51.100.88'
+    });
+    expect(origen).toEqual({ ip: IP_CLIENTE, ips: [IP_CLIENTE], protocolo: 'http', host: 'savio.test' });
+  });
+
+  it('SE-05: en Render aísla clientes detrás del mismo proxy interno mediante cabeceras de borde válidas', async () => {
+    vi.stubEnv('TRUSTED_PROXY_IP', IP_LOCAL);
+    vi.stubEnv('TRUST_EDGE_CLIENT_IP_HEADER', 'true');
+    vi.stubEnv('DISABLE_RATE_LIMIT', 'false');
+    const conRender = crearApp();
+    const ipInternaRender = '10.214.0.5';
+
+    // Verifica resolución de CF-Connecting-IP, respaldo True-Client-IP, rechazo de inválidas y aislamiento en /health
+    expect(await observarOrigen(conRender, {
+      'X-Real-IP': ipInternaRender,
+      'CF-Connecting-IP': '198.51.100.10',
+      'X-Forwarded-For': '203.0.113.1, 198.51.100.10'
+    })).toMatchObject({ ip: '198.51.100.10', ips: ['198.51.100.10'] });
+
+    expect(await observarOrigen(conRender, {
+      'X-Real-IP': ipInternaRender,
+      'CF-Connecting-IP': '198.51.100.10, 198.51.100.11',
+      'True-Client-IP': '2001:db8::42'
+    })).toMatchObject({ ip: '2001:db8::42', ips: ['2001:db8::42'] });
+
+    expect(await observarOrigen(conRender, {
+      'X-Real-IP': ipInternaRender,
+      'CF-Connecting-IP': '198.51.100.10'
+    }, IP_LOCAL, '/health')).toMatchObject({ ip: IP_LOCAL, ips: [] });
+
+    expect(await observarOrigen(conRender, {
+      'X-Real-IP': ipInternaRender,
+      'CF-Connecting-IP': '198.51.100.10'
+    }, '172.28.0.99')).toMatchObject({ ip: '172.28.0.99', ips: [] });
+
+    // Cliente A agota su cupo con intentos fallidos sin poder evadirlo cambiando X-Forwarded-For
+    const maximo = RATE_LIMIT_CONFIG.AUTH_MAX_ATTEMPTS;
+    for (let intento = 1; intento <= maximo + 1; intento += 1) {
+      const resA = await request(conRender)
+        .post('/api/auth/login')
+        .set({
+          'X-Real-IP': ipInternaRender,
+          'CF-Connecting-IP': '198.51.100.10',
+          'X-Forwarded-For': `203.0.113.${intento}`
+        })
+        .send({ usuario: 'no.existe', password: 'mal' });
+      expect(resA.status).toBe(intento <= maximo ? 401 : 429);
+    }
+
+    // Cliente B detrás de la misma IP interna de Render conserva su cupo íntegro e inicia sesión
+    const resB = await request(conRender)
+      .post('/api/auth/login')
+      .set({
+        'X-Real-IP': ipInternaRender,
+        'CF-Connecting-IP': '198.51.100.20'
+      })
+      .send({ usuario: 'eduardo.salinas', password: 'Savio2026!' });
+    expect(resB.status).toBe(200);
+  });
+
+  it('SE-05: inicios de sesión exitosos no agotan el cupo de fuerza bruta, pero solicitar códigos sí tiene límite', async () => {
+    vi.stubEnv('TRUSTED_PROXY_IP', IP_LOCAL);
+    vi.stubEnv('DISABLE_RATE_LIMIT', 'false');
+    const conProxy = crearApp();
+    const maximo = RATE_LIMIT_CONFIG.AUTH_MAX_ATTEMPTS;
+
+    for (let intento = 1; intento <= maximo + 2; intento += 1) {
+      const ok = await request(conProxy)
+        .post('/api/auth/login')
+        .set('X-Real-IP', '192.0.2.50')
+        .send({ usuario: 'eduardo.salinas', password: 'Savio2026!' });
+      expect(ok.status).toBe(200);
+    }
+
+    for (let intento = 1; intento <= maximo + 1; intento += 1) {
+      const sol = await request(conProxy)
+        .post('/api/auth/codigo/solicitar')
+        .set('X-Real-IP', '192.0.2.51')
+        .send({ identificador: '72033445' });
+      expect(sol.status).toBe(intento <= maximo ? 200 : 429);
+    }
   });
 
   it('SE-06: rechaza autenticación si falta JWT_SECRET', () => {

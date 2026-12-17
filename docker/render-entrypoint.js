@@ -9,6 +9,7 @@ const IP_LOCAL = '127.0.0.1';
 const PUERTO_MAXIMO = 65535;
 const LONGITUD_MINIMA_SECRETO_JWT = 32;
 const TIEMPO_MAXIMO_CIERRE_MS = 10000;
+const EN_RENDER = process.env.RENDER === 'true';
 
 function validarConfiguracion() {
   const secretoJwt = process.env.JWT_SECRET || '';
@@ -28,11 +29,19 @@ function validarConfiguracion() {
 
 function prepararNginx() {
   const plantilla = fs.readFileSync('/etc/nginx/render.conf.template', 'utf8');
-  const configuracion = spawnSync('envsubst', ['${PORT}'], {
-    input: plantilla,
-    encoding: 'utf8',
-    env: { PORT: String(PUERTO_PUBLICO) }
-  });
+  const configuracion = spawnSync(
+    'envsubst',
+    ['${PORT} ${PROXY_CF_CONNECTING_IP} ${PROXY_TRUE_CLIENT_IP}'],
+    {
+      input: plantilla,
+      encoding: 'utf8',
+      env: {
+        PORT: String(PUERTO_PUBLICO),
+        PROXY_CF_CONNECTING_IP: EN_RENDER ? '$http_cf_connecting_ip' : '""',
+        PROXY_TRUE_CLIENT_IP: EN_RENDER ? '$http_true_client_ip' : '""'
+      }
+    }
+  );
 
   if (configuracion.error) {
     throw configuracion.error;
@@ -112,6 +121,7 @@ function iniciarServicios() {
     PORT: PUERTO_BACKEND,
     BACKEND_HOST: IP_LOCAL,
     TRUSTED_PROXY_IP: IP_LOCAL,
+    TRUST_EDGE_CLIENT_IP_HEADER: EN_RENDER ? 'true' : 'false',
     DISABLE_RATE_LIMIT: 'false'
   };
   registrarProceso(spawn(process.execPath, ['/app/backend/src/server.js'], {
