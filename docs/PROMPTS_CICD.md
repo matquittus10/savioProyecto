@@ -200,3 +200,41 @@ Validaciones realizadas: YAML de Render, Actions y Compose parseado; `actionlint
 - Reproducción del comportamiento de descriptores mediante Node: con `stdio: 'pipe'`, `open('/dev/stderr')` dio `ENXIO`; con `stdio: 'inherit'`, terminó correctamente.
 - Queda pendiente una nueva ejecución del smoke de imagen en Actions: Docker no está disponible localmente, así que no se afirma que el contenedor corregido ya haya pasado.
 - No se modificaron Dockerfile, plantilla Nginx, backend, frontend, autenticación, pruebas ni configuración de Rodo. No se hizo commit, push ni merge.
+
+## 2026-12-16 — Fase CI/CD 03: integrar controles de calidad
+
+### Prompt recibido
+
+> Continuamos el cierre CI/CD exclusivamente en `feat/ci-cd-deployment`, conservando la configuración funcional de la fase Render. El PR #1 tiene el run exitoso #12 (`49933941901`, commit `c3d34f6`): cinco jobs de CI aprobaron y publicación GHCR/despliegue fueron omitidos correctamente por ser un PR. Rodo trabaja en `feat/quality-security` y reportó `lint`, `test:coverage`, configuraciones ESLint, dependencias V8 y `.semgrep.yml`, pero todavía deben integrarse y verificarse.
+>
+> Incorpora `npm run lint` y `npm run test:coverage` en backend y frontend sin ejecutar dos veces la misma suite; guarda los reportes de cobertura como artefactos separados. Integra Semgrep obligatorio con versión reproducible y el comando acordado (`.semgrep.yml`, `p/javascript`, `p/owasp-top-ten`, severidad ERROR, exclusiones acordadas). Conserva npm audit, detección de secretos, build PWA, smoke Compose y smoke Render. La publicación GHCR y Render deben depender de todos los gates, no publicar desde PR, conservar SHA completo y etiquetas de versión, permisos mínimos, JWT efímeros y verificación SHA del despliegue. Revisa advertencias Node 20. No agregues comandos que Rodo aún prepara como si ya estuvieran disponibles: deja los gates obligatorios para integrarlos luego. No alteres paquetes, locks, ESLint, Semgrep, pruebas, autenticación, trust proxy, Docker ni MVP; no integres la rama QA, no hagas commit/push/merge ni avances al despliegue externo.
+>
+> Crea `docs/FASE_CICD_03_QUALITY_GATES.md` con estado, run #12, coordinación QA, decisiones, diagramas, dependencias, artefactos, bloqueo de publicación, archivos, validaciones y limitaciones. Registra esta interacción real aquí. Ejecuta validaciones locales posibles, informa que Docker no está instalado y entrega pasos posteriores a integrar QA.
+
+### Resultado
+
+- `.github/workflows/ci.yml` ahora requiere lint y pruebas con cobertura en ambos proyectos, reportes de cobertura diferenciados, y un gate obligatorio de Semgrep fijado en `1.189.0`.
+- Semgrep se agrega como prerequisito de smoke Render, publicación GHCR y deploy. GHCR conserva ambos servicios y etiquetas; el deploy sigue limitado a push de `main` y SHA exacto. Los PR siguen sin publicar ni desplegar.
+- Se reemplazó `checkout@v4`/`setup-node@v4` por `checkout@v5`/`setup-node@v6`, runtime Node 24, para atender los avisos reportados en run #12. El upload de artefactos usa `upload-artifact@v6`.
+- Run #12 fue consultado en GitHub: estado Success, 42 segundos, cinco jobs, commit `c3d34f6`; contiene avisos Node 20 para checkout/setup-node v4. Es evidencia de la etapa anterior, no del nuevo workflow.
+- La rama local aún carece de scripts `lint` y `test:coverage`, configs ESLint y `.semgrep.yml`; no se ejecutó ni afirma que hayan pasado. Se dejó el pipeline sin omisiones silenciosas: cuando se ejecute antes de integrar QA, comandos/config requeridos fallarán.
+
+### Decisiones y correcciones
+
+- Se mantiene workflow único y dependencias `needs`: gates y publicación comparten el mismo `github.sha`, con menos complejidad de orquestación que workflows reutilizables.
+- `test:coverage` sustituye `npm test` para que la suite se ejecute una vez y produzca cobertura. QA debe confirmar que el script cubre todas las pruebas.
+- Los artefactos se configuran desde `backend/coverage/` y `frontend/coverage/`, nombres `cobertura-backend` y `cobertura-frontend`, retención 14 días y error si no se encuentran archivos. La ruta queda por confirmar con la configuración real de Vitest de QA.
+- Se añadió `sast-gate` con cliente Semgrep exacto `1.189.0` en venv temporal y el comando acordado. No se creó `.semgrep.yml` paralelo.
+- `publish-images` requiere backend, frontend, Security Gate, SAST, smoke Compose y smoke Render. `deploy-render` requiere esos gates y publicación. Solo GHCR posee `packages: write`; el resto conserva lectura.
+- No se redujo el umbral `npm audit --audit-level=high`, ni se ocultaron las vulnerabilidades moderadas reportadas por QA. No se agregaron umbrales de cobertura.
+- No se hicieron cambios a paquetes, locks, Docker, Render, aplicación, auth, pruebas o archivos de QA. Sin commit, push, merge ni llamada a servicios externos.
+
+### Validaciones reales y pendientes
+
+- `actionlint` 1.7.7: aprobado para `.github/workflows/ci.yml` (sintaxis y expresiones).
+- PyYAML 6.0.1: parseo aprobado de workflow y `docker-compose.yml`.
+- Script estructural: confirmó el grafo de prerequisitos, exclusión de PR en publicación, condición de push a `main` para deploy y comandos/artefactos de frontend/backend.
+- `bash -n`: aprobado para cada bloque `run` del workflow. `git diff --check`: aprobado.
+- No hay Docker local: `docker compose config`, build y smoke de contenedores no ejecutados localmente.
+- Pendiente tras integrar el PR QA: confirmar scripts, cobertura de la suite completa y rutas reales; ejecutar Semgrep/config; correr el workflow y descargar ambos artefactos; verificar los smoke tests en Actions.
+- Antes de habilitar despliegue público se mantiene la revisión de QA sobre `trust proxy`/rate limit documentada en Fase 02.
